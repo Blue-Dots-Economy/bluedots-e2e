@@ -45,6 +45,10 @@ const TIMING = {
  */
 export const KEYCLOAK_ISSUER = 'http://localhost:8080';
 
+/** The Keycloak client the aggregator calls Signals with, and its fixed test secret. */
+export const AGGREGATOR_CLIENT_ID = 'aggregator-dpg';
+export const AGGREGATOR_CLIENT_SECRET = 'journey-signalstack-secret';
+
 /**
  * The HMAC identity signals-dpg signs notification requests with.
  *
@@ -94,7 +98,13 @@ export function buildStackEnv(target: ResolvedTarget): Record<string, string> {
     AGGREGATOR_PORTAL_SECRET: 'journey-aggregator-portal-secret',
     AGGREGATOR_BFF_SECRET: 'journey-aggregator-bff-secret',
     CAMPAIGN_MANAGER_SECRET: 'journey-campaign-manager-secret',
-    SIGNALSTACK_CLIENT_SECRET: 'journey-signalstack-secret',
+    // The aggregator-dpg client's secret: the harness signs in with it, as
+    // the aggregator does, to call Signals as the aggregator.
+    SIGNALSTACK_CLIENT_SECRET: AGGREGATOR_CLIENT_SECRET,
+    // Clients Signals accepts client-credentials tokens from. Each must match
+    // the organization.slug db:seed:services creates. Empty, the aggregator's
+    // token is read as a human's and refused.
+    KEYCLOAK_SERVICE_CLIENT_IDS: AGGREGATOR_CLIENT_ID,
     VOICE_DPG_SIGNALS_SECRET: 'journey-voice-dpg-secret',
     // Rendered into the signals-api client AND read by signals-api itself as
     // KEYCLOAK_API_CLIENT_SECRET. They must be the same value or the service

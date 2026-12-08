@@ -49,7 +49,7 @@ const ctx = (
   probe: probe(lifecycle),
   keys: { issueFor: async (userId) => `key-for-${userId}` },
   target,
-  auth: { apiKey: 'k', actingOrgId: 'org', participantToken: 't' },
+  auth: { aggregatorToken: async () => 'agg-tok', searchApiKey: 'k', actingOrgId: 'org', participantToken: 't' },
 });
 
 const json = (body: unknown, status = 200) =>

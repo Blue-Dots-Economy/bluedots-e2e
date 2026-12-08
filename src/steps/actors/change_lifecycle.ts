@@ -41,7 +41,7 @@ export const changeLifecycle = (spec: { to: keyof typeof ACTIONS }) =>
         method: 'POST',
         headers: {
           'content-type': 'application/json',
-          'x-api-key': auth.apiKey,
+          authorization: `Bearer ${await auth.aggregatorToken()}`,
           'x-acting-org-id': auth.actingOrgId,
         },
         body: JSON.stringify({ item_id: key.id, action: ACTIONS[spec.to] }),

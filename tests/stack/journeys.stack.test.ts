@@ -112,7 +112,7 @@ describe('journeys against a real stack', () => {
     test('the captured api key is accepted by search', async () => {
       const res = await fetch(`${stack.env.endpoints.searchApi}/v1/search`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-api-key': stack.seeded.apiKey },
+        headers: { 'content-type': 'application/json', 'x-api-key': stack.seeded.searchApiKey },
         body: JSON.stringify({}),
       });
 
