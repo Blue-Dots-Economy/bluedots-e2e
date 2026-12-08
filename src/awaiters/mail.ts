@@ -65,6 +65,8 @@ const hasAddress = (list: string[], address: string) =>
  * Says which condition failed and never quotes the body: a body can carry
  * a one-time code, and this text ends up in the report.
  */
+const quote = (s: string) => '"' + s + '"';
+
 function mismatch(m: MailMessage, match: MailMatch): string | null {
   if (match.subjectIncludes && !m.subject.includes(match.subjectIncludes)) {
     return `subject lacks "${match.subjectIncludes}"`;
@@ -72,7 +74,7 @@ function mismatch(m: MailMessage, match: MailMatch): string | null {
   const missing = (match.bodyIncludes ?? []).filter(
     (f) => !m.html.includes(f) && !m.text.includes(f),
   );
-  if (missing.length) return `body lacks ${missing.map((f) => `"${f}"`).join(', ')}`;
+  if (missing.length) return `body lacks ${missing.map(quote).join(', ')}`;
   if (match.bodyMatches && !match.bodyMatches.test(m.html) && !match.bodyMatches.test(m.text)) {
     return 'body does not match the expected pattern';
   }
@@ -82,6 +84,31 @@ function mismatch(m: MailMessage, match: MailMatch): string | null {
     return `reply-to is ${m.replyTo.join(', ') || 'unset'}, not ${match.replyTo}`;
   }
   return null;
+}
+
+/** The first addressed message that matches, or why each one did not. */
+async function firstMatch(
+  probe: MailProbe,
+  addressed: MailSummary[],
+  match: MailMatch,
+): Promise<{ message: MailMessage } | { reasons: string[] }> {
+  const reasons: string[] = [];
+  for (const summary of addressed) {
+    // Sequential on purpose: the first match ends the search.
+    const full = await probe.get(summary.id);
+    const why = full ? mismatch(full, match) : 'could not be read';
+    if (full && why === null) return { message: full };
+    reasons.push(full ? `${quote(summary.subject)}: ${why}` : `${quote(summary.subject)} ${why}`);
+  }
+  return { reasons };
+}
+
+/** What the last poll saw, for the timeout message. */
+function describeMiss(fresh: MailSummary[], addressed: number, reasons: string[], to: string): string {
+  if (addressed) return `${addressed} new message(s) to ${to}, none matching (${reasons.join('; ')})`;
+  if (!fresh.length) return `no new message to ${to}`;
+  const seen = fresh.map((m) => m.subject + ' -> ' + m.to.join(',')).join('; ');
+  return `${fresh.length} new message(s), none to ${to} (saw ${seen})`;
 }
 
 /**
@@ -122,24 +149,9 @@ export async function awaitEmailDelivered(
 
     const fresh = listed.filter((m) => !opts.baseline.ids.has(m.id));
     const addressed = fresh.filter((m) => hasAddress(m.to, match.to));
-    const reasons: string[] = [];
-    for (const summary of addressed) {
-      const full = await probe.get(summary.id);
-      if (!full) {
-        reasons.push(`"${summary.subject}" could not be read`);
-        continue;
-      }
-      const why = mismatch(full, match);
-      if (why === null) return full;
-      reasons.push(`"${summary.subject}": ${why}`);
-    }
-
-    last = addressed.length
-      ? `${addressed.length} new message(s) to ${match.to}, none matching (${reasons.join('; ')})`
-      : fresh.length
-        ? `${fresh.length} new message(s), none to ${match.to} ` +
-          `(saw ${fresh.map((m) => `${m.subject} -> ${m.to.join(',')}`).join('; ')})`
-        : `no new message to ${match.to}`;
+    const found = await firstMatch(probe, addressed, match);
+    if ('message' in found) return found.message;
+    last = describeMiss(fresh, addressed.length, found.reasons, match.to);
     await sleep(pollMs);
   }
 

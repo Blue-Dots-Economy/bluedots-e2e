@@ -43,7 +43,7 @@ const FORM_FIELD = new RegExp(`(^|[?&])(${SECRET_FIELDS.join('|')})=[^&#]*`, 'gi
 // A string or a number: a 6-digit code is as easily posted as 482913 as
 // "482913", and a string-only pattern leaves the bare number in the report.
 const JSON_FIELD = new RegExp(
-  `("(?:${SECRET_FIELDS.join('|')})"\\s*:\\s*)(?:"(?:[^"\\\\]|\\\\.)*"|-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)`,
+  String.raw`("(?:${SECRET_FIELDS.join('|')})"\s*:\s*)(?:"(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)`,
   'gi',
 );
 

@@ -83,14 +83,17 @@ describe('expectEmailDelivered', () => {
   });
 
   test('resolves the signed-up address and a literal one', async () => {
+    const asked: (string | undefined)[] = [];
     await expectEmailDelivered({ to: { signedUp: true }, about: 'a welcome', ...FAST }).run(
-      ctx({ mail: mailOf([delivered('self-abc@example.test')]) }),
+      ctx({ mail: mailOf([delivered('self-abc@example.test')], asked) }),
     );
     await expectEmailDelivered({
       to: { address: 'support@bluedots.test' },
       about: 'a support request',
       ...FAST,
-    }).run(ctx({ mail: mailOf([delivered('support@bluedots.test')]) }));
+    }).run(ctx({ mail: mailOf([delivered('support@bluedots.test')], asked) }));
+
+    expect(asked).toEqual(['self-abc@example.test', 'support@bluedots.test']);
   });
 
   test('resolves the guardian a step named, and reads values the journey recorded', async () => {
@@ -99,6 +102,7 @@ describe('expectEmailDelivered', () => {
       guardianEmail: 'guardian-abc@example.test',
       supportReference: 'SUP-1',
     };
+    const asked: (string | undefined)[] = [];
     await expectEmailDelivered({
       to: { guardian: true },
       about: 'a code to approve the account',
@@ -107,7 +111,7 @@ describe('expectEmailDelivered', () => {
     }).run(
       ctx({
         state,
-        mail: mailOf([delivered('guardian-abc@example.test', { html: 'Code 123456' })]),
+        mail: mailOf([delivered('guardian-abc@example.test', { html: 'Code 123456' })], asked),
       }),
     );
 
@@ -125,9 +129,11 @@ describe('expectEmailDelivered', () => {
             html: 'Reference SUP-1',
             replyTo: ['self-abc@example.test'],
           }),
-        ]),
+        ], asked),
       }),
     );
+
+    expect(asked).toEqual(['guardian-abc@example.test', 'support@bluedots.test']);
   });
 
   test('labels the guardian in words', () => {

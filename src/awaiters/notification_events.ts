@@ -18,7 +18,7 @@ export type NotificationEvents = {
 };
 
 /** SQL string literal. The addresses are generated, but a value is never SQL. */
-const literal = (s: string) => `'${s.replace(/'/g, "''")}'`;
+const literal = (s: string) => `'${s.replaceAll("'", "''")}'`;
 
 /**
  * Read through the compose stack's own notification-postgres, by service

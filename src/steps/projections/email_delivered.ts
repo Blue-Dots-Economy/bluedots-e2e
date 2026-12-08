@@ -12,14 +12,44 @@ type Recipient =
 /** A body fragment known only at run time, read from what an earlier step recorded. */
 type Fragment = string | { fromState: 'supportReference' };
 
-const describeRecipient = (to: Recipient) =>
-  'profile' in to
-    ? `the ${to.profile.replace(/_/g, ' ')}`
-    : 'signedUp' in to
-      ? 'the person who signed up'
-      : 'guardian' in to
-        ? 'the guardian'
-        : to.address;
+function describeRecipient(to: Recipient): string {
+  if ('profile' in to) return `the ${to.profile.replaceAll('_', ' ')}`;
+  if ('signedUp' in to) return 'the person who signed up';
+  if ('guardian' in to) return 'the guardian';
+  return to.address;
+}
+
+function resolveReplyTo(replyTo: string | { signedUp: true } | undefined, state: JourneyState): string | undefined {
+  if (replyTo === undefined || typeof replyTo === 'string') return replyTo;
+  return requireState(state, 'signedUp').email;
+}
+
+/** Throw unless notification-service recorded the expected event for `to`. */
+async function expectEventRecorded(
+  ctx: StepContext,
+  to: string,
+  eventType: string,
+  domain: string | null | undefined,
+): Promise<void> {
+  const events = requireContext(ctx.notificationEvents, 'the notification events reader');
+  const recorded = await events.eventsFor(to);
+  if (recorded === null) {
+    throw new Error(
+      'NOTIFICATION_EVENTS_UNREADABLE: could not read the events notification-service ' +
+        'recorded, so the event type was not checked.',
+    );
+  }
+  const checkDomain = domain !== undefined;
+  const found = recorded.some((e) => e.eventType === eventType && (!checkDomain || e.domain === domain));
+  if (found) return;
+  const describe = (type: string, d: string | null) => `${type} for ${d ?? 'no domain'}`;
+  const wanted = checkDomain ? describe(eventType, domain) : eventType;
+  const seen = recorded.map((e) => describe(e.eventType, e.domain)).join(', ') || 'none';
+  throw new Error(
+    `EVENT_NOT_RECORDED: the mail arrived, but no ${wanted} event was recorded for ` +
+      `its recipient (recorded: ${seen}).`,
+  );
+}
 
 function resolveAddress(to: Recipient, state: JourneyState): string {
   if ('address' in to) return to.address;
@@ -88,12 +118,7 @@ export const expectEmailDelivered = (spec: {
       const bodyIncludes = spec.bodyIncludes?.map((f) =>
         typeof f === 'string' ? f : requireState(state, f.fromState),
       );
-      const replyTo =
-        spec.replyTo === undefined
-          ? undefined
-          : typeof spec.replyTo === 'string'
-            ? spec.replyTo
-            : requireState(state, 'signedUp').email;
+      const replyTo = resolveReplyTo(spec.replyTo, state);
 
       await awaitEmailDelivered(
         probe,
@@ -111,33 +136,7 @@ export const expectEmailDelivered = (spec: {
       );
 
       if (spec.recordedAs) {
-        const events = requireContext(ctx.notificationEvents, 'the notification events reader');
-        const recorded = await events.eventsFor(to);
-        if (recorded === null) {
-          throw new Error(
-            'NOTIFICATION_EVENTS_UNREADABLE: could not read the events notification-service ' +
-              'recorded, so the event type was not checked.',
-          );
-        }
-        const checkDomain = spec.recordedDomain !== undefined;
-        const found = recorded.some(
-          (e) =>
-            e.eventType === spec.recordedAs &&
-            (!checkDomain || e.domain === spec.recordedDomain),
-        );
-        if (!found) {
-          const describe = (eventType: string, domain: string | null) =>
-            `${eventType} for ${domain ?? 'no domain'}`;
-          const wanted = checkDomain
-            ? describe(spec.recordedAs, spec.recordedDomain ?? null)
-            : spec.recordedAs;
-          throw new Error(
-            `EVENT_NOT_RECORDED: the mail arrived, but no ${wanted} event was recorded for ` +
-              `its recipient (recorded: ${
-                recorded.map((e) => describe(e.eventType, e.domain)).join(', ') || 'none'
-              }).`,
-          );
-        }
+        await expectEventRecorded(ctx, to, spec.recordedAs, spec.recordedDomain);
       }
     },
   });

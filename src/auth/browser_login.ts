@@ -16,7 +16,7 @@
 export type LoginForm = { id: string; action: string };
 
 const decodeEntities = (s: string) =>
-  s.replace(/&amp;/g, '&').replace(/&#x2F;/gi, '/').replace(/&#47;/g, '/').replace(/&quot;/g, '"');
+  s.replaceAll('&amp;', '&').replace(/&#x2F;/gi, '/').replaceAll('&#47;', '/').replaceAll('&quot;', '"');
 
 /** The first form on a Keycloak page: its id says which step this is. */
 export function parseLoginForm(html: string): LoginForm | null {
@@ -99,6 +99,55 @@ const duration = (ms: number) => (ms % 1000 === 0 ? `${ms / 1000}s` : `${ms}ms`)
 const titleOf = (html: string) =>
   /<title>([^<]*)<\/title>/i.exec(html)?.[1]?.trim() || 'untitled page';
 
+type Hop = { url: string; method: 'GET' | 'POST'; body?: string };
+
+/** One request of the login, with its deadline; a timeout names the path that hung. */
+async function send(deps: LoginDeps, target: string, hop: Hop, cookie: string, timeoutMs: number): Promise<Response> {
+  try {
+    return await deps.http(target, {
+      method: hop.method,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: {
+        ...(cookie ? { cookie } : {}),
+        ...(hop.body === undefined ? {} : { 'content-type': 'application/x-www-form-urlencoded' }),
+      },
+      ...(hop.body === undefined ? {} : { body: hop.body }),
+    });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'TimeoutError') {
+      throw fail(`${new URL(target).pathname} did not answer within ${duration(timeoutMs)}`);
+    }
+    throw err;
+  }
+}
+
+/**
+ * Follow a redirect: the next hop, or the session once the BFF callback has
+ * answered. Where the callback lands (the UI, or the API's own origin when no
+ * UI origin was given) is a page this harness has no use for.
+ */
+function followRedirect(
+  res: Response,
+  target: string,
+  jar: CookieJar,
+  publicUi: string,
+): Hop | { sessionCookie: string } {
+  const location = res.headers.get('location');
+  if (!location) throw fail(`${res.status} from ${new URL(target).pathname} with no location`);
+  const next = new URL(location, target).toString();
+
+  const fromCallback = new URL(target).pathname === '/api/v1/auth/session/callback';
+  if (!fromCallback && !next.startsWith(publicUi)) return { url: next, method: 'GET' };
+
+  if (next.includes('auth_error')) {
+    throw fail(`the callback sent the browser to ${new URL(next).pathname}?auth_error`);
+  }
+  const sid = jar.get(SESSION_COOKIE);
+  if (!sid) throw fail('the callback set no session cookie');
+  return { sessionCookie: `${SESSION_COOKIE}=${sid}` };
+}
+
 export async function logInWithEmailOtp(
   email: string,
   deps: LoginDeps,
@@ -108,85 +157,47 @@ export async function logInWithEmailOtp(
     [deps.publicKeycloak]: deps.keycloak,
     [deps.publicSignalsApi]: deps.signalsApi,
   };
-
-  let url = `${deps.signalsApi}/api/v1/auth/session/login`;
-  let method: 'GET' | 'POST' = 'GET';
-  let body: string | undefined;
-  let codeSubmitted = false;
   const timeoutMs = deps.requestTimeoutMs ?? LOGIN_REQUEST_TIMEOUT_MS;
+  let codeSubmitted = false;
+  let hop: Hop = { url: `${deps.signalsApi}/api/v1/auth/session/login`, method: 'GET' };
 
-  for (let hop = 0; hop < MAX_HOPS; hop++) {
-    const target = rewriteOrigin(url, origins);
-    const cookie = jar.header();
-    let res: Response;
-    try {
-      res = await deps.http(target, {
-        method,
-        redirect: 'manual',
-        signal: AbortSignal.timeout(timeoutMs),
-        headers: {
-          ...(cookie ? { cookie } : {}),
-          ...(body !== undefined ? { 'content-type': 'application/x-www-form-urlencoded' } : {}),
-        },
-        ...(body !== undefined ? { body } : {}),
-      });
-    } catch (err) {
-      if (err instanceof Error && err.name === 'TimeoutError') {
-        throw fail(`${new URL(target).pathname} did not answer within ${duration(timeoutMs)}`);
-      }
-      throw err;
-    }
+  // Each request depends on the previous answer, so the hops are sequential.
+  for (let n = 0; n < MAX_HOPS; n++) {
+    const target = rewriteOrigin(hop.url, origins);
+    const res = await send(deps, target, hop, jar.header(), timeoutMs);
     jar.absorb(res);
 
     if (res.status >= 300 && res.status < 400) {
-      const location = res.headers.get('location');
-      if (!location) throw fail(`${res.status} from ${new URL(target).pathname} with no location`);
-      const next = new URL(location, target).toString();
-
-      // The BFF callback is the last server step: it either made a session
-      // or sends the browser to its login error page. Where it lands (the UI,
-      // or the API's own origin when no UI origin was given) is a page this
-      // harness has no use for.
-      const fromCallback = new URL(target).pathname === '/api/v1/auth/session/callback';
-      if (fromCallback || next.startsWith(deps.publicUi)) {
-        if (next.includes('auth_error')) {
-          throw fail(`the callback sent the browser to ${new URL(next).pathname}?auth_error`);
-        }
-        const sid = jar.get(SESSION_COOKIE);
-        if (!sid) throw fail('the callback set no session cookie');
-        return { sessionCookie: `${SESSION_COOKIE}=${sid}` };
-      }
-
-      url = next;
-      method = 'GET';
-      body = undefined;
+      const next = followRedirect(res, target, jar, deps.publicUi);
+      if ('sessionCookie' in next) return next;
+      hop = next;
       continue;
     }
-
     if (!res.ok) throw fail(`${res.status} from ${new URL(target).pathname}`);
 
     const html = await res.text();
     const form = parseLoginForm(html);
     if (!form) throw fail(`Keycloak answered "${titleOf(html)}", which has no form to continue`);
-
-    url = form.action;
-    method = 'POST';
-    switch (form.id) {
-      case 'kc-otp-identifier-form':
-        body = new URLSearchParams({ identifier: email }).toString();
-        break;
-      case 'kc-otp-channel-select-form':
-        body = new URLSearchParams({ channel: 'email' }).toString();
-        break;
-      case 'kc-email-otp-form':
-        if (codeSubmitted) throw fail('the emailed code was refused');
-        codeSubmitted = true;
-        body = new URLSearchParams({ otp: await deps.readCode() }).toString();
-        break;
-      default:
-        throw fail(`unexpected form "${form.id}" on "${titleOf(html)}"`);
+    if (form.id === 'kc-email-otp-form') {
+      if (codeSubmitted) throw fail('the emailed code was refused');
+      codeSubmitted = true;
     }
+    hop = { url: form.action, method: 'POST', body: await formBody(form.id, email, deps.readCode, html) };
   }
 
   throw fail(`no session after ${MAX_HOPS} requests`);
+}
+
+/** The answer to one Keycloak OTP form. */
+async function formBody(formId: string, email: string, readCode: () => Promise<string>, html: string): Promise<string> {
+  switch (formId) {
+    case 'kc-otp-identifier-form':
+      return new URLSearchParams({ identifier: email }).toString();
+    case 'kc-otp-channel-select-form':
+      return new URLSearchParams({ channel: 'email' }).toString();
+    case 'kc-email-otp-form':
+      return new URLSearchParams({ otp: await readCode() }).toString();
+    default:
+      throw fail(`unexpected form "${formId}" on "${titleOf(html)}"`);
+  }
 }

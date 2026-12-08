@@ -25,6 +25,12 @@ const toSummary = (m: RawSummary): MailSummary => ({
   created: m.Created ?? '',
 });
 
+function trimTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (end > 0 && url[end - 1] === '/') end--;
+  return url.slice(0, end);
+}
+
 /**
  * A probe backed by the stack's Mailpit HTTP API.
  *
@@ -34,7 +40,7 @@ const toSummary = (m: RawSummary): MailSummary => ({
  */
 export function createMailProbe(cfg: { baseUrl: string; fetchImpl?: typeof fetch }): MailProbe {
   const fetchImpl = cfg.fetchImpl ?? fetch;
-  const base = cfg.baseUrl.replace(/\/+$/, '');
+  const base = trimTrailingSlashes(cfg.baseUrl);
 
   // null on any failure, never []: an empty list is what a quiet mailbox
   // reads, and the awaiter would take that as "nothing yet" until its
@@ -53,7 +59,7 @@ export function createMailProbe(cfg: { baseUrl: string; fetchImpl?: typeof fetch
     async list(opts) {
       // Mailpit keeps at most 500 messages by default, so 1000 is all of them.
       const path = opts?.to
-        ? `/api/v1/search?limit=1000&query=${encodeURIComponent(`to:"${opts.to}"`)}`
+        ? `/api/v1/search?limit=1000&query=${encodeURIComponent('to:"' + opts.to + '"')}`
         : '/api/v1/messages?limit=1000';
       const body = await read<{ messages?: RawSummary[] | null }>(path);
       return body === null ? null : (body.messages ?? []).map(toSummary);

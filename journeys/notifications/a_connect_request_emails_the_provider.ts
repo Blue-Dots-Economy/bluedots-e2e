@@ -22,7 +22,7 @@ import { applyTo, createProfile, expectEmailDelivered } from '../../src/steps/in
 const connectRequestJourney = (spec: { id: string; target: string; receiver: string }) => ({
   ...defineJourney({
     id: spec.id,
-    title: `A connect request emails the ${spec.receiver.replace(/_/g, ' ')} it was sent to`,
+    title: `A connect request emails the ${spec.receiver.replaceAll('_', ' ')} it was sent to`,
     capability: 'notifications',
     targets: [spec.target],
     steps: [
