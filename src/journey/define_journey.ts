@@ -37,7 +37,18 @@ export type StepContext = {
    * service key, so it reports NOT COVERED elsewhere.
    */
   keys?: import('../env/participant_keys.js').ParticipantKeys;
-  auth?: { apiKey: string; actingOrgId: string; participantToken: string };
+  auth?: {
+    /**
+     * A current client-credentials token for the aggregator-dpg Keycloak
+     * client, the way the aggregator calls Signals. Ask per request: tokens
+     * expire during a run.
+     */
+    aggregatorToken: () => Promise<string>;
+    /** A seeded service key; signals-search accepts only `x-api-key`. */
+    searchApiKey: string;
+    actingOrgId: string;
+    participantToken: string;
+  };
 };
 
 export type Step = {

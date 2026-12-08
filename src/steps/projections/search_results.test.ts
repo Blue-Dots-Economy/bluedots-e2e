@@ -29,7 +29,7 @@ const ctx = (http: typeof fetch): StepContext => ({
   endpoints: { signalsApi: '', searchApi: 'http://search', keycloak: '', postgresUrl: '', redisUrl: '' },
   seeded: {},
   http,
-  auth: { apiKey: 'k', actingOrgId: 'org', participantToken: 't' },
+  auth: { aggregatorToken: async () => 'agg-tok', searchApiKey: 'k', actingOrgId: 'org', participantToken: 't' },
 });
 
 /** signals-search echoes the request context alongside the results. */
@@ -60,6 +60,18 @@ const stubSearch = (row: { item_id: string; item_state: Record<string, unknown> 
 };
 
 describe('expectFoundInSearch', () => {
+  test('searches with the seeded search key, since signals-search accepts only x-api-key', async () => {
+    let headers: Record<string, string> = {};
+    const http = (async (_url: string, init?: RequestInit) => {
+      headers = init?.headers as Record<string, string>;
+      return response([{ item_id: ITEM_ID, item_state: STORED }]);
+    }) as unknown as typeof fetch;
+
+    await expectFoundInSearch().run(ctx(http));
+
+    expect(headers['x-api-key']).toBe('k');
+  });
+
   test('filters on a field search stores verbatim, not one it masks', async () => {
     // purple_dot masks its contact fields: search holds beneficiary_name as
     // "j***" and address as "***", so a filter on either matches nothing

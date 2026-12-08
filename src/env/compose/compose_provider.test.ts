@@ -26,6 +26,7 @@ const RENDERED_CONFIG = JSON.stringify({
         NOTIFICATION_SERVICE_SECRET: 's',
         NOTIFICATION_FROM_EMAIL: 'no-reply@journey.local',
         FRONTEND_BASE_URL: 'http://localhost:3000',
+        KEYCLOAK_SERVICE_CLIENT_IDS: 'aggregator-dpg',
       },
     },
   },

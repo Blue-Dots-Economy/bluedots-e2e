@@ -29,7 +29,7 @@ export async function probeSearch(ctx: StepContext): Promise<{
   const search = async (filter: { field: string; value: unknown } | null) => {
     const res = await ctx.http(`${ctx.endpoints.searchApi}/v1/search`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-api-key': auth.apiKey },
+      headers: { 'content-type': 'application/json', 'x-api-key': auth.searchApiKey },
       body: JSON.stringify(buildSearchBody(key, filter)),
     });
 
@@ -60,7 +60,7 @@ export const expectFoundInSearch = () =>
       const search = async (filter: { field: string; value: unknown } | null) => {
         const res = await ctx.http(`${ctx.endpoints.searchApi}/v1/search`, {
           method: 'POST',
-          headers: { 'content-type': 'application/json', 'x-api-key': auth.apiKey },
+          headers: { 'content-type': 'application/json', 'x-api-key': auth.searchApiKey },
           body: JSON.stringify(buildSearchBody(key, filter)),
         });
 

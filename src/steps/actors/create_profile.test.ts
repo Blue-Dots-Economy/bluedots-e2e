@@ -48,7 +48,7 @@ const ctx = (http: typeof fetch): StepContext => ({
       },
     ],
   }),
-  auth: { apiKey: 'k', actingOrgId: 'org', participantToken: 't' },
+  auth: { aggregatorToken: async () => 'agg-tok', searchApiKey: 'k', actingOrgId: 'org', participantToken: 't' },
 });
 
 describe('createProfile', () => {
@@ -62,6 +62,22 @@ describe('createProfile', () => {
     await createProfile({ as: 'seeker' }).run(ctx(http));
 
     expect(calls).toEqual(['http://signals/api/v1/admin/participant']);
+  });
+
+  test('authenticates as the aggregator with its Keycloak token and acting org', async () => {
+    // Signals has no aggregator apikey any more: the aggregator signs in with
+    // its client-credentials token and names the org it acts for.
+    let headers: Record<string, string> = {};
+    const http = (async (_url: string, init?: RequestInit) => {
+      headers = init?.headers as Record<string, string>;
+      return okResponse();
+    }) as unknown as typeof fetch;
+
+    await createProfile({ as: 'seeker' }).run(ctx(http));
+
+    expect(headers.authorization).toBe('Bearer agg-tok');
+    expect(headers['x-acting-org-id']).toBe('org');
+    expect(headers['x-api-key']).toBeUndefined();
   });
 
 

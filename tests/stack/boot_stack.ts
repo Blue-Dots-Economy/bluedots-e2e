@@ -4,7 +4,11 @@ import { dirname, join } from 'node:path';
 import { ComposeProvider } from '../../src/env/compose/compose_provider.js';
 import { assertBindSources } from '../../src/env/compose/overlay.js';
 import { dockerRun } from '../../src/env/compose/docker_runner.js';
-import { buildStackEnv } from '../../src/env/compose/stack_env.js';
+import {
+  AGGREGATOR_CLIENT_ID,
+  AGGREGATOR_CLIENT_SECRET,
+  buildStackEnv,
+} from '../../src/env/compose/stack_env.js';
 import { aggregatorRoot, schemasRoot, signalsDpgRoot } from '../../src/config/paths.js';
 import { resolveTarget } from '../../src/targets/target_discovery.js';
 import {
@@ -24,7 +28,7 @@ import { dockerInspector } from '../../src/images/docker_inspector.js';
 import { createKcadmAdmin } from '../../src/env/kcadm.js';
 import { seedIdentities, type SeedResult } from '../../src/seed/identities.js';
 import { grantSearchCallerKey } from '../../src/seed/search_api_key.js';
-import { obtainUserToken } from '../../src/seed/token.js';
+import { createServiceTokenSource, obtainUserToken } from '../../src/seed/token.js';
 import { createIngestProbe } from '../../src/awaiters/ingest_probe.js';
 import { createNotificationProbe } from '../../src/awaiters/notification_probe.js';
 import { createParticipantKeys } from '../../src/env/participant_keys.js';
@@ -178,6 +182,17 @@ async function seedBootedStack(
     },
   );
 
+  // The aggregator calls Signals with its Keycloak client-credentials token.
+  // One grant now, so a realm or secret problem fails the boot here rather
+  // than inside the first journey.
+  const aggregatorTokens = createServiceTokenSource({
+    baseUrl: env.endpoints.keycloak,
+    realm: stackEnv.KEYCLOAK_REALM!,
+    clientId: AGGREGATOR_CLIENT_ID,
+    clientSecret: AGGREGATOR_CLIENT_SECRET,
+  });
+  await aggregatorTokens.token();
+
   // signals-api's own key for calling signals-search. Its value is fixed
   // at boot in stack_env; the row can only exist now, and nothing uses it
   // until the first discover request.
@@ -219,7 +234,8 @@ async function seedBootedStack(
       notifications,
       keys,
       auth: {
-        apiKey: seeded.apiKey,
+        aggregatorToken: aggregatorTokens.token,
+        searchApiKey: seeded.searchApiKey,
         actingOrgId: seeded.aggregatorOrgId,
         participantToken: seeded.participant.token,
       },

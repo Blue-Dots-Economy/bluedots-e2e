@@ -43,6 +43,9 @@ export const REQUIRED_CONTAINER_ENV: Record<string, readonly string[]> = {
     // logging when either is missing.
     'NOTIFICATION_FROM_EMAIL',
     'FRONTEND_BASE_URL',
+    // Without it every aggregator call answers 401 BEARER_NOT_A_SESSION,
+    // which reads as a token problem rather than a missing setting.
+    'KEYCLOAK_SERVICE_CLIENT_IDS',
   ],
 };
 
