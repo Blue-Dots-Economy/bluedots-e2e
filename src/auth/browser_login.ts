@@ -176,16 +176,28 @@ export async function logInWithEmailOtp(
     if (!res.ok) throw fail(`${res.status} from ${new URL(target).pathname}`);
 
     const html = await res.text();
-    const form = parseLoginForm(html);
-    if (!form) throw fail(`Keycloak answered "${titleOf(html)}", which has no form to continue`);
-    if (form.id === 'kc-email-otp-form') {
-      if (codeSubmitted) throw fail('the emailed code was refused');
-      codeSubmitted = true;
-    }
-    hop = { url: form.action, method: 'POST', body: await formBody(form.id, email, deps.readCode, html) };
+    ({ hop, codeSubmitted } = await answerPage(html, email, deps.readCode, codeSubmitted));
   }
 
   throw fail(`no session after ${MAX_HOPS} requests`);
+}
+
+/**
+ * The next hop for a Keycloak page: its form, answered. The emailed code is
+ * submitted once; a second code form means Keycloak refused it.
+ */
+async function answerPage(
+  html: string,
+  email: string,
+  readCode: () => Promise<string>,
+  codeSubmitted: boolean,
+): Promise<{ hop: Hop; codeSubmitted: boolean }> {
+  const form = parseLoginForm(html);
+  if (!form) throw fail(`Keycloak answered "${titleOf(html)}", which has no form to continue`);
+  const isCodeForm = form.id === 'kc-email-otp-form';
+  if (isCodeForm && codeSubmitted) throw fail('the emailed code was refused');
+  const body = await formBody(form.id, email, readCode, html);
+  return { hop: { url: form.action, method: 'POST', body }, codeSubmitted: codeSubmitted || isCodeForm };
 }
 
 /** The answer to one Keycloak OTP form. */
