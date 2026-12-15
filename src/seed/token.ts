@@ -36,3 +36,59 @@ export async function obtainUserToken(
   const json = (await res.json()) as { access_token: string };
   return json.access_token;
 }
+
+/** Refresh this long before Keycloak's `expires_in`, so a token never lapses mid-request. */
+const REFRESH_MARGIN_MS = 30_000;
+
+export type ServiceTokenSource = { token: () => Promise<string> };
+
+/**
+ * Client-credentials tokens for an integrating DPG's Keycloak client, cached
+ * until shortly before they expire.
+ *
+ * A run outlives one token (the realm issues 5-minute tokens), so callers ask
+ * for a token per request instead of holding one. Concurrent callers share a
+ * single in-flight grant.
+ */
+export function createServiceTokenSource(
+  realm: { baseUrl: string; realm: string; clientId: string; clientSecret: string },
+  fetcher: typeof fetch = fetch,
+  now: () => number = Date.now,
+): ServiceTokenSource {
+  let cached: { token: string; refreshAt: number } | null = null;
+  let inFlight: Promise<string> | null = null;
+
+  const grant = async (): Promise<string> => {
+    const res = await fetcher(
+      `${realm.baseUrl}/realms/${realm.realm}/protocol/openid-connect/token`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          grant_type: 'client_credentials',
+          client_id: realm.clientId,
+          client_secret: realm.clientSecret,
+        }).toString(),
+      },
+    );
+    if (!res.ok) {
+      // unauthorized_client means service accounts are off for the client;
+      // invalid_client means the secret does not match the rendered realm.
+      throw new Error(`SEED_FAILED: ${realm.clientId} token ${res.status} ${await res.text()}`);
+    }
+    const json = (await res.json()) as { access_token: string; expires_in?: number };
+    const lifetimeMs = (json.expires_in ?? 60) * 1000;
+    cached = { token: json.access_token, refreshAt: now() + Math.max(0, lifetimeMs - REFRESH_MARGIN_MS) };
+    return json.access_token;
+  };
+
+  return {
+    token: async () => {
+      if (cached && now() < cached.refreshAt) return cached.token;
+      inFlight ??= grant().finally(() => {
+        inFlight = null;
+      });
+      return inFlight;
+    },
+  };
+}

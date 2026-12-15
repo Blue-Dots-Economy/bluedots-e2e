@@ -30,7 +30,7 @@ export const expectSameParticipant = (spec: { alsoOwnsProfilesIn: string[] }) =>
         method: 'POST',
         headers: {
           'content-type': 'application/json',
-          'x-api-key': auth.apiKey,
+          authorization: `Bearer ${await auth.aggregatorToken()}`,
           'x-acting-org-id': auth.actingOrgId,
         },
         // account_only: asks "who is this address" without writing an item.

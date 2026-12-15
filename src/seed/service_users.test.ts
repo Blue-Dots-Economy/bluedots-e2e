@@ -42,6 +42,27 @@ describe('parseSeedOutput', () => {
     expect(() => parseSeedOutput(EXISTING)).toThrow(/SEED_FAILED.*existing/s);
   });
 
+  test('records a service printed with no key, without a key', () => {
+    // aggregator-dpg signs in with its Keycloak client, so the seed prints
+    // "(none)" for it: expected, not a reused volume.
+    const out = parseSeedOutput(`
+aggregator-dpg:
+  org_id:    org_1
+  user_id:   usr_1
+  member_id: mbr_1
+  apikey:    (none)
+
+raya-voice-bot:
+  org_id:    org_2
+  user_id:   usr_2
+  member_id: mbr_2
+  apikey:    sk_signals_abc
+`);
+
+    expect(out['aggregator-dpg']).toEqual({ orgId: 'org_1', userId: 'usr_1', memberId: 'mbr_1' });
+    expect(out['raya-voice-bot']?.apiKey).toBe('sk_signals_abc');
+  });
+
   test('refuses output with no services at all', () => {
     expect(() => parseSeedOutput('seed complete.\n')).toThrow(/SEED_FAILED/);
   });

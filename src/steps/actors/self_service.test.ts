@@ -43,13 +43,13 @@ const ctx = (
 ): StepContext => ({
   clients: {},
   state: Object.assign(state, { seed: state.seed ?? 'abc123' }),
-  endpoints: { signalsApi: 'http://signals', searchApi: '', keycloak: '', postgresUrl: '', redisUrl: '' },
+  endpoints: { signalsApi: 'http://signals', searchApi: '', keycloak: '', postgresUrl: '', redisUrl: '', mailpit: '' },
   seeded: {},
   http,
   probe: probe(lifecycle),
   keys: { issueFor: async (userId) => `key-for-${userId}` },
   target,
-  auth: { apiKey: 'k', actingOrgId: 'org', participantToken: 't' },
+  auth: { aggregatorToken: async () => 'agg-tok', searchApiKey: 'k', actingOrgId: 'org', participantToken: 't' },
 });
 
 const json = (body: unknown, status = 200) =>

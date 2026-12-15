@@ -67,6 +67,16 @@ client secrets, database and Redis passwords — is owned by
 fixed test values for a stack that is booted fresh and never reachable
 outside its own compose network.
 
+The harness calls Signals the way the aggregator does: a client-credentials
+token from the `aggregator-dpg` Keycloak client (`SIGNALSTACK_CLIENT_SECRET`),
+plus `x-acting-org-id` naming the aggregator org `db:seed:services` created.
+Signals accepts it because the stack lists that client in
+`KEYCLOAK_SERVICE_CLIENT_IDS`; the seed gives aggregator-dpg no apikey and
+prints `apikey: (none)` for it. Tokens last five minutes, so steps ask for a
+current one per request (`createServiceTokenSource`). signals-search accepts
+only `x-api-key`, so search calls use the `raya-voice-bot` key the seed
+prints.
+
 Two guards run before the stack boots, both for ways the overlay has
 actually gone wrong. `assertCoversBaseServices` catches a service the base
 compose names that the overlay forgets to reset. `REQUIRED_CONTAINER_ENV`

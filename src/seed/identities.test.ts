@@ -1,16 +1,24 @@
 import { describe, expect, test } from 'vitest';
 import { seedIdentities } from './identities.js';
 
-const DEPS = (over: Partial<Parameters<typeof seedIdentities>[1]> = {}) => ({
-  runTool: async () => `
+const SEED_OUTPUT = `
 aggregator-dpg:
   org_id:    org_1
   user_id:   usr_1
   member_id: mbr_1
+  apikey:    (none)
+
+raya-voice-bot:
+  org_id:    org_2
+  user_id:   usr_2
+  member_id: mbr_2
   apikey:    sk_signals_abc
 
 seed complete.
-`,
+`;
+
+const DEPS = (over: Partial<Parameters<typeof seedIdentities>[1]> = {}) => ({
+  runTool: async () => SEED_OUTPUT,
   admin: {
     getClients: async () => [],
     updateClient: async () => {},
@@ -23,10 +31,18 @@ seed complete.
 });
 
 describe('seedIdentities', () => {
-  test('captures the api key search authenticates with', async () => {
+  test('captures the raya-voice-bot key to search with', async () => {
     const out = await seedIdentities({ realm: 'bluedots' }, DEPS());
 
-    expect(out.apiKey).toBe('sk_signals_abc');
+    expect(out.searchApiKey).toBe('sk_signals_abc');
+  });
+
+  test('fails when the search caller got no key', async () => {
+    const noSearchKey = SEED_OUTPUT.replace('sk_signals_abc', '(none)');
+
+    await expect(
+      seedIdentities({ realm: 'bluedots' }, DEPS({ runTool: async () => noSearchKey })),
+    ).rejects.toThrow(/SEED_FAILED: no raya-voice-bot apikey/);
   });
 
   test('returns the aggregator org a profile needs an owner from', async () => {
@@ -51,12 +67,12 @@ describe('seedIdentities', () => {
       DEPS({
         runTool: async (c) => {
           cmd = c;
-          return 'aggregator-dpg:\n  org_id: o\n  user_id: u\n  member_id: m\n  apikey: sk_1\n';
+          return SEED_OUTPUT;
         },
       }),
     );
 
-    // Inserting an apikey row directly would mean duplicating better-auth's
+    // Inserting an apikey row directly would mean duplicating the stored
     // hash scheme here, and drifting from it silently.
     expect(cmd.join(' ')).toContain('db:seed:services');
   });

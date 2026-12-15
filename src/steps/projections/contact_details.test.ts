@@ -46,12 +46,12 @@ const state = () => ({
 const ctx = (http: typeof fetch): StepContext => ({
   clients: {},
   state: state(),
-  endpoints: { signalsApi: 'http://signals', searchApi: '', keycloak: '', postgresUrl: '', redisUrl: '' },
+  endpoints: { signalsApi: 'http://signals', searchApi: '', keycloak: '', postgresUrl: '', redisUrl: '', mailpit: '' },
   seeded: {},
   http,
   keys: { issueFor: async (userId) => `key-for-${userId}` },
   target,
-  auth: { apiKey: 'k', actingOrgId: 'org', participantToken: 't' },
+  auth: { aggregatorToken: async () => 'agg-tok', searchApiKey: 'k', actingOrgId: 'org', participantToken: 't' },
 });
 
 const reply = (body: unknown, status = 200) =>

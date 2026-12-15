@@ -38,6 +38,32 @@ describe('buildItemState', () => {
     expect(String(state.mobile)).toMatch(/^[0-9]{10}$/);
   });
 
+  test.each([
+    '^(\\+[1-9][0-9]{9,14}|[6-9][0-9]{9})$',
+    '^(\\+[1-9][0-9]{9,14}|0?[1-9][0-9]{9})$',
+  ])('generates a phone number the per-country pattern %s accepts', (pattern) => {
+    const schema = { required: ['phone'], properties: { phone: { type: 'string', pattern } } };
+
+    for (const seed of ['seed-1', 'seed-2', 'seed-3']) {
+      expect(String(buildItemState(schema, seed).phone)).toMatch(new RegExp(pattern));
+    }
+  });
+
+  test('gives phone numbers distinct values per seed', () => {
+    const schema = {
+      required: ['phone'],
+      properties: { phone: { type: 'string', pattern: '^(\\+[1-9][0-9]{9,14}|[6-9][0-9]{9})$' } },
+    };
+
+    expect(buildItemState(schema, 'seed-1').phone).not.toBe(buildItemState(schema, 'seed-2').phone);
+  });
+
+  test('still refuses a pattern no generator satisfies, rather than guessing', () => {
+    const schema = { required: ['code'], properties: { code: { type: 'string', pattern: '^[A-Z]{3}-[0-9]{2}$' } } };
+
+    expect(() => buildItemState(schema)).toThrow(/FIXTURE_UNSUPPORTED: no generator for pattern/);
+  });
+
   test('respects numeric bounds', () => {
     const state = buildItemState(SCHEMA);
 
