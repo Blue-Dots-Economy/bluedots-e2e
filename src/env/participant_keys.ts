@@ -12,7 +12,7 @@ import { Client } from 'pg';
  * any of them, so a suite holding only the aggregator's key can exercise the
  * aggregator half of the product and nothing a person does for themselves.
  *
- * The credential is an api-key row bound to the participant's own `user` row,
+ * The credential is an api-key row bound to the participant's own `users` row,
  * which is what signals-dpg's own integration tests mint for exactly this
  * reason (see apps/api/.../action/__tests__/consent_flow.integration.test.ts).
  * The alternative channel -- the `sid` cookie -- means driving Keycloak's
@@ -64,17 +64,19 @@ export function participantKeys(query: Query): ParticipantKeys {
 
       const raw = `${PREFIX}${label}_${randomBytes(12).toString('hex')}`;
 
-      // Selected FROM "user" rather than naming the id in VALUES: a user row
-      // that does not exist would otherwise fail on apikey_user_id_user_id_fk
-      // with a constraint name, and the real problem -- this participant has
-      // never logged in / was never created locally -- deserves a sentence.
+      // Selected FROM users rather than naming the id in VALUES, so a key is
+      // only issued for an account that exists. A missing account -- this
+      // participant has never logged in / was never created locally --
+      // deserves a sentence, not a key that belongs to no one.
+      // users.id is a uuid; apikey.user_id is text, so compare as text (a
+      // non-uuid id then matches nothing instead of failing the cast).
       const res = await query(
         `INSERT INTO "apikey" (id, name, key, user_id, reference_id, config_id,
                                start, prefix, enabled, rate_limit_enabled,
                                created_at, updated_at)
-         SELECT $1, $2, $3, u.id, u.id, 'default', $4, $5, true, false, now(), now()
-           FROM "user" u
-          WHERE u.id = $6
+         SELECT $1, $2, $3, u.id::text, u.id::text, 'default', $4, $5, true, false, now(), now()
+           FROM users u
+          WHERE u.id::text = $6
          ON CONFLICT (id) DO NOTHING
          RETURNING id`,
         [id, `journey ${label}`, hash(raw), raw.slice(0, 6), PREFIX, userId],
@@ -82,12 +84,12 @@ export function participantKeys(query: Query): ParticipantKeys {
 
       if (res.rowCount === 0) {
         const found = await query<{ count: string }>(
-          'SELECT count(*) FROM "user" WHERE id = $1',
+          'SELECT count(*) FROM users WHERE id::text = $1',
           [userId],
         );
         if (found.rows[0]?.count === '0') {
           throw new Error(
-            `STEP_FAILED: no local user row for "${userId}", so no credential can be ` +
+            `STEP_FAILED: no local account for "${userId}", so no credential can be ` +
               `issued for them. A self-signed-up person only gets one at first login; ` +
               `an aggregator-onboarded one gets it at onboarding.`,
           );
