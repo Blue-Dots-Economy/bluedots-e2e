@@ -73,7 +73,7 @@ describe('journeys against a real stack', () => {
           'psql', '-U', 'postgres', '-d', 'postgresdb',
           '-tAc', `select to_regclass('public.${relation}')`,
         ]);
-        // to_regclass quotes reserved words, so `user` comes back as `"user"`.
+        // to_regclass quotes reserved words (`"user"`), so strip the quotes.
         expect(out.trim().replace(/^"|"$/g, ''), `${relation} must exist`).toBe(relation);
       }
     });

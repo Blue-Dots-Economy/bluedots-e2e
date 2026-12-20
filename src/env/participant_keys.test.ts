@@ -41,14 +41,14 @@ describe('participantKeys', () => {
     expect(rows).toHaveLength(1);
   });
 
-  test('says the user has no local row, rather than reporting a constraint', async () => {
+  test('says the person has no local account, rather than issuing a key', async () => {
     const query: Query = async (sql) =>
       sql.includes('INSERT')
         ? { rowCount: 0, rows: [] }
         : { rowCount: 1, rows: [{ count: '0' }] as never[] };
 
     await expect(participantKeys(query).issueFor('usr_ghost', 'actor-seeker')).rejects.toThrow(
-      /no local user row/,
+      /no local account/,
     );
   });
 

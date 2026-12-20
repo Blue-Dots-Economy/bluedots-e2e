@@ -11,7 +11,7 @@ export const REQUIRED_RELATIONS = [
   'items',
   'item_search',
   'apikey',
-  'user',
+  'users',
 ] as const;
 
 export type RelationLookup = (relation: string) => Promise<boolean>;

@@ -30,10 +30,8 @@ export async function grantSearchCallerKey(deps: {
 }): Promise<void> {
   const hashed = hashApiKey(SEARCH_CALLER_API_KEY);
   // The owner is SELECTed from the service key that already exists rather
-  // than named. The participant's id is a Keycloak subject and has no row
-  // in signals-dpg's `user` table, so naming it violated
-  // apikey_user_id_user_id_fk and took the whole boot down -- correctly
-  // reported as a harness failure, but a boot nonetheless.
+  // than named: the participant's id is a Keycloak subject, not a signals-dpg
+  // account, so the key would belong to no one.
   const sql = `
     INSERT INTO "apikey" (id, name, key, user_id, reference_id, config_id,
                           start, prefix, enabled, rate_limit_enabled,
