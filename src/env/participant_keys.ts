@@ -68,13 +68,13 @@ export function participantKeys(query: Query): ParticipantKeys {
       // only issued for an account that exists. A missing account -- this
       // participant has never logged in / was never created locally --
       // deserves a sentence, not a key that belongs to no one.
-      // users.id is a uuid; apikey.user_id is text, so compare as text (a
-      // non-uuid id then matches nothing instead of failing the cast).
+      // The id is compared as text, so a non-uuid id matches nothing instead
+      // of failing the cast.
       const res = await query(
         `INSERT INTO "apikey" (id, name, key, user_id, reference_id, config_id,
                                start, prefix, enabled, rate_limit_enabled,
                                created_at, updated_at)
-         SELECT $1, $2, $3, u.id::text, u.id::text, 'default', $4, $5, true, false, now(), now()
+         SELECT $1, $2, $3, u.id, u.id::text, 'default', $4, $5, true, false, now(), now()
            FROM users u
           WHERE u.id::text = $6
          ON CONFLICT (id) DO NOTHING
