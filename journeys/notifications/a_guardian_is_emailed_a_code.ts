@@ -1,39 +1,33 @@
 import { defineJourney } from '../../src/journey/define_journey.js';
-import {
-  expectEmailDelivered,
-  logIn,
-  nameAGuardian,
-  recordAge,
-  signUp,
-} from '../../src/steps/index.js';
+import { askForAWardProfileCode, expectEmailDelivered, logIn, signUp } from '../../src/steps/index.js';
 
 /**
- * `J22`. A minor's account waits on their guardian, so the guardian's code
- * is the one message that, lost, locks a child out with nothing to say why.
+ * `J22`. A minor cannot sign in, so a parent or guardian signs in and
+ * creates the minor's profile on their own account. The code that confirms
+ * it goes to the guardian, and it is the one message that, lost, leaves a
+ * child with no profile and nothing to say why.
  *
- * The guardian has an email address and no phone, so the guardian policy
- * can only choose email and nothing can leave as a text message. The code
- * is matched by shape and never printed.
+ * The guardian signed up by email, so the code can only go by email and
+ * nothing can leave as a text message. The code is matched by shape and
+ * never printed.
  */
 export const aGuardianIsEmailedACode = {
   ...defineJourney({
     id: 'J22',
-    title: 'A guardian is emailed a code to approve a minor account',
+    title: "A guardian is emailed a code to create their ward's profile",
     capability: 'notifications',
     targets: ['purple_dot/alimco', 'blue_dot/ka-dhwd'],
     steps: [
-      // No age at signup: one recorded age can never be changed.
-      signUp({ as: 'seeker', age: null }),
+      signUp({ as: 'seeker' }),
       logIn(),
-      recordAge({ age: 15 }),
-      nameAGuardian(),
+      askForAWardProfileCode({ domain: 'seeker' }),
       expectEmailDelivered({
-        to: { guardian: true },
-        about: 'a 6-digit code to approve the account',
-        subjectIncludes: "Approve your ward's account",
-        bodyIncludes: ['Journey Guardian'],
+        to: { signedUp: true },
+        about: "a 6-digit code to create their ward's profile",
+        subjectIncludes: 'your ward',
+        bodyIncludes: ['Journey self seeker'],
         bodyMatches: /\b\d{6}\b/,
-        recordedAs: 'guardian.otp.account',
+        recordedAs: 'guardian.otp.profile',
         recordedDomain: null,
       }),
     ],
