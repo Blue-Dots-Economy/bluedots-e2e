@@ -64,3 +64,27 @@ export async function fetchSpecs(
   }
   return out;
 }
+
+/** The env var that points a service's client at a local spec file. */
+export const specFileVar = (service: SpecService): string =>
+  `SPEC_FILE_${service.toUpperCase().replace(/-/g, '_')}`;
+
+/**
+ * Local spec files to generate from instead of GitHub, keyed by service.
+ *
+ * For a provider change that is not pushed yet: `SPEC_FILE_SIGNALS_DPG=
+ * ../signals-dpg/openapi.json pnpm clients:generate` regenerates that one
+ * client and leaves the others as committed. A client generated this way is
+ * marked as local in its header and in PROVENANCE.txt, and must be
+ * regenerated from the merged provider before the change merges here.
+ */
+export function localSpecFiles(
+  env: Record<string, string | undefined>,
+): Partial<Record<SpecService, string>> {
+  const out: Partial<Record<SpecService, string>> = {};
+  for (const service of Object.keys(SPEC_SOURCES) as SpecService[]) {
+    const file = env[specFileVar(service)];
+    if (file !== undefined && file.trim() !== '') out[service] = file.trim();
+  }
+  return out;
+}

@@ -50,6 +50,15 @@ pnpm journey --list  # targets the schemas define
 `pnpm test:stack` is the whole suite: it boots once, runs every journey in
 `journeys/index.ts` against that stack, and writes `reports/`.
 
+The typed clients in `src/clients/generated/` come from each provider's
+`openapi.json` on GitHub (`pnpm clients:generate`, `SPEC_REF` picks the ref).
+To build against a provider change that is not pushed yet, point one service
+at a local file, for example
+`SPEC_FILE_SIGNALS_DPG=../signals-dpg/openapi.json pnpm clients:generate`.
+Only that client is regenerated, and its header and `PROVENANCE.txt` say it
+came from a local file: regenerate it from GitHub once the provider merges,
+before this repo's change merges.
+
 ## Environment
 
 | Variable | Meaning |
