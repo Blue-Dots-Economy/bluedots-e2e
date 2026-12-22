@@ -50,6 +50,11 @@ export type JourneyState = {
    * caused by the step.
    */
   mailBaseline?: import('../awaiters/mail.js').MailBaseline;
+  /**
+   * Browser sessions of people who acted as themselves, by email, so a
+   * person logs in once per journey however many steps act as them.
+   */
+  sessions?: Record<string, { userId: string; headers: Record<string, string> }>;
   baseline?: Baseline;
   seed?: string;
 };
@@ -66,6 +71,7 @@ const PROVIDED_BY: Record<keyof JourneyState, string> = {
   guardianEmail: 'nameAGuardian',
   supportReference: 'submitSupportRequest',
   mailBaseline: 'the step that triggers the email',
+  sessions: 'the first step that acts as that person',
   seed: 'the run',
 };
 

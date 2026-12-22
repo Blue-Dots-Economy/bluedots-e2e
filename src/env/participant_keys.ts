@@ -4,20 +4,20 @@ import { Client } from 'pg';
 /**
  * Authenticate as a participant, not as the aggregator that onboarded them.
  *
- * Three routes read `request.user.id` and act only for the person it names:
- * a self-service `POST /item/create` owns the item it writes,
- * `POST /action/update-status` is self-acted (only the target item's OWNER
- * may accept), and `/action/:id/contact-details` reveals PII only to a
- * participant in that action. A service key + acting org cannot stand in for
- * any of them, so a suite holding only the aggregator's key can exercise the
- * aggregator half of the product and nothing a person does for themselves.
+ * A few routes read `request.user.id` and act only for the person it names
+ * (the consent, guardian and support routes the signed-up person calls). A
+ * service key + acting org cannot stand in for any of them, so a suite
+ * holding only the aggregator's key can exercise the aggregator half of the
+ * product and nothing a person does for themselves.
  *
  * The credential is an api-key row bound to the participant's own `users` row,
  * which is what signals-dpg's own integration tests mint for exactly this
  * reason (see apps/api/.../action/__tests__/consent_flow.integration.test.ts).
- * The alternative channel -- the `sid` cookie -- means driving Keycloak's
- * redirect + OTP login from the harness, and the bearer path deliberately
- * REFUSES a human token (AUTH-VULN-03/04), so there is no third door.
+ *
+ * Not for the owner routes (`/items`, `/actions`): there an `x-api-key` is a
+ * service credential that needs an acting org, so the owner path is taken
+ * only from a browser session. Steps that act as the owner on those routes
+ * log the person in instead (`steps/actors/owner_session.ts`).
  *
  * Nothing about the routes under test changes: `request.user.id` is the
  * participant either way, and every gate (consent, ownership, liveness,

@@ -1,11 +1,9 @@
 import { step, type StepContext } from '../../journey/define_journey.js';
 import { requireContext, requireState } from '../../journey/state.js';
 import type { JourneyState } from '../../journey/state.js';
-import { awaitEmailDelivered, captureMailBaseline } from '../../awaiters/mail.js';
+import { captureMailBaseline } from '../../awaiters/mail.js';
 import { logInWithEmailOtp } from '../../auth/browser_login.js';
-import { KEYCLOAK_ISSUER, PUBLIC_API_URL, PUBLIC_UI_URL } from '../../env/compose/stack_env.js';
-
-const CODE = /\b\d{6}\b/;
+import { emailCodeLogin } from './owner_session.js';
 
 /**
  * The person who signed up logs in for the first time, with a code sent to
@@ -31,24 +29,10 @@ export const logIn = () =>
       const baseline = await captureMailBaseline(mail);
       state.mailBaseline = baseline;
 
-      const { sessionCookie } = await logInWithEmailOtp(signedUp.email, {
-        http: ctx.http,
-        signalsApi: ctx.endpoints.signalsApi,
-        keycloak: ctx.endpoints.keycloak,
-        publicSignalsApi: PUBLIC_API_URL,
-        publicKeycloak: KEYCLOAK_ISSUER,
-        publicUi: PUBLIC_UI_URL,
-        readCode: async () => {
-          const message = await awaitEmailDelivered(
-            mail,
-            { to: signedUp.email, bodyMatches: CODE },
-            { baseline, deadlineMs: 30_000 },
-          );
-          const code = CODE.exec(message.text)?.[0] ?? CODE.exec(message.html)?.[0];
-          if (!code) throw new Error('LOGIN_FAILED: the code mail carried no code');
-          return code;
-        },
-      });
+      const { sessionCookie } = await logInWithEmailOtp(
+        signedUp.email,
+        emailCodeLogin(ctx, mail, signedUp.email, baseline),
+      );
 
       // The first authenticated request is what provisions the person.
       const res = await ctx.http(`${ctx.endpoints.signalsApi}/api/v1/auth/me`, {

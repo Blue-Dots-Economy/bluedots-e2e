@@ -24,10 +24,9 @@ export type IngestProbe = {
   /**
    * items.lifecycle_status for this key, or null when there is no row.
    *
-   * Read from the write model rather than through /api/v1/item/fetch,
-   * which is live-only: it answers 200 with zero items for a draft or a
-   * retired profile, so the two states this most needs to tell apart are
-   * exactly the two it cannot see.
+   * Read from the write model rather than through GET /api/v1/items,
+   * which answers only for a caller who owns or holds the profile and
+   * filters by lifecycle, so it is no neutral witness of the status.
    */
   lifecycleStatus: (key: ItemKey) => Promise<string | null>;
   /**
@@ -38,9 +37,8 @@ export type IngestProbe = {
    * base URL before disclosing anything -- so a guessed one does not fail
    * where it was guessed, it fails two steps later as
    * CROSS_INSTANCE_REVEAL_NOT_SUPPORTED. Read here rather than through
-   * /api/v1/item/fetch, which scopes every query to `created_by = caller`:
-   * that route is the owner's "my profiles" list, so the counterparty's item
-   * reads as absent rather than as someone else's.
+   * GET /api/v1/items, which shows an owner only their own profiles, so the
+   * counterparty's item reads as absent rather than as someone else's.
    */
   instanceUrl: (key: ItemKey) => Promise<string | null>;
 };

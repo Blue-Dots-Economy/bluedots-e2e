@@ -52,6 +52,13 @@ const ctx = (
   auth: { aggregatorToken: async () => 'agg-tok', searchApiKey: 'k', actingOrgId: 'org', participantToken: 't' },
 });
 
+/** Sessions the journey already holds, so a step reuses them instead of logging in. */
+const signedIn = (...emails: string[]) => ({
+  sessions: Object.fromEntries(
+    emails.map((e) => [e, { userId: `usr_${e[0]}`, headers: { cookie: `sid=${e}`, 'x-csrf-token': `csrf-${e}` } }]),
+  ),
+});
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
@@ -89,23 +96,33 @@ describe('registerAccount', () => {
 });
 
 describe('createProfileAsSelf', () => {
-  const accounts = { accounts: { seeker: { userId: 'usr_1', email: 'a@b.test' } } };
+  const accounts = () => ({
+    accounts: { seeker: { userId: 'usr_a', email: 'a@b.test' } },
+    ...signedIn('a@b.test'),
+  });
 
-  test('authenticates as the person and never sends created_by', async () => {
+  test('posts to /items in the person\'s own session, with no account_id', async () => {
+    let url = '';
     let headers: Record<string, string> = {};
     let sent: Record<string, unknown> = {};
-    const http = (async (_url: string, init?: RequestInit) => {
+    const http = (async (u: string, init?: RequestInit) => {
+      url = u;
       headers = init?.headers as Record<string, string>;
       sent = JSON.parse(String(init?.body));
       return json({ item_id: 'itm_1', item_type: 'profile_1.0' }, 201);
     }) as unknown as typeof fetch;
 
-    await createProfileAsSelf({ as: 'seeker' }).run(ctx(http, accounts));
+    await createProfileAsSelf({ as: 'seeker' }).run(ctx(http, accounts()));
 
-    expect(headers['x-api-key']).toBe('key-for-usr_1');
-    // created_by is what makes it the aggregator path; the route refuses it
-    // from a non-admin caller, and sending it would turn a green run into a
-    // test of a different route.
+    expect(url).toBe('http://signals/api/v1/items');
+    expect(headers.cookie).toBe('sid=a@b.test');
+    expect(headers['x-csrf-token']).toBe('csrf-a@b.test');
+    // A service credential or an acting org would make this the org path.
+    expect(headers).not.toHaveProperty('x-api-key');
+    expect(headers).not.toHaveProperty('x-acting-org-id');
+    // account_id is how an org names the owner; the owner path takes it
+    // from the session, and sending it would test a different branch.
+    expect(sent).not.toHaveProperty('account_id');
     expect(sent).not.toHaveProperty('created_by');
     expect(sent.consent).toEqual({ category: 'profile_creation', version: 1 });
   });
@@ -114,12 +131,13 @@ describe('createProfileAsSelf', () => {
     const http = (async () => json({ item_id: 'itm_1' }, 201)) as unknown as typeof fetch;
 
     await expect(
-      createProfileAsSelf({ as: 'seeker' }).run(ctx(http, accounts, 'draft')),
+      createProfileAsSelf({ as: 'seeker' }).run(ctx(http, accounts(), 'draft')),
     ).rejects.toThrow(/is draft, not live/);
   });
 });
 
 const twoProfiles = {
+  ...signedIn('s@b.test', 'p@b.test'),
   profiles: {
     seeker: {
       key: { network: 'blue_dot', domain: 'seeker', type: 'profile_1.0', id: 'itm_s' },
@@ -140,62 +158,96 @@ describe('applyTo', () => {
   test('names the instance the target actually lives on, rather than guessing one', async () => {
     // A guess does not fail here: it fails at the reveal, with
     // CROSS_INSTANCE_REVEAL_NOT_SUPPORTED, two steps and one subsystem away.
-    // Read from the write model, because /item/fetch is scoped to the
-    // caller's own items and answers "absent" for a counterparty's.
-    let sent: { target_item?: { item_instance_url?: string } } = {};
-    const http = (async (_url: string, init?: RequestInit) => {
+    // Read from the write model, because GET /items shows an owner only
+    // their own items and answers "absent" for a counterparty's.
+    let url = '';
+    let headers: Record<string, string> = {};
+    let sent: Record<string, unknown> & { target_item?: { item_instance_url?: string } } = {};
+    const http = (async (u: string, init?: RequestInit) => {
+      url = u;
+      headers = init?.headers as Record<string, string>;
       sent = JSON.parse(String(init?.body));
-      return json({ summary: { total: 1, succeeded: 1, failed: 0 }, results: [{ action_id: 'act_1' }] }, 201);
+      return json({ action_id: 'act_1', action_status: 'pending' }, 201);
     }) as unknown as typeof fetch;
 
     const state: Record<string, unknown> = { ...twoProfiles };
     await applyTo({ action: 'apply', from: 'seeker', to: 'provider' }).run(ctx(http, state));
 
+    expect(url).toBe('http://signals/api/v1/actions');
+    expect(headers.cookie).toBe('sid=s@b.test');
+    // One object, not a batch: the single form is the one that answers 201.
+    expect(Array.isArray(sent)).toBe(false);
+    // The owner comes from the source item; there is no on-behalf field.
+    expect(sent).not.toHaveProperty('acting_as_user_id');
     expect(sent.target_item?.item_instance_url).toBe('http://signals:2742');
     expect((state as { actionId?: string }).actionId).toBe('act_1');
   });
 
-  test('reports the bulk row error, not just the status code', async () => {
+  test('reports the problem code, not just the status', async () => {
     const http = (async () =>
       json(
-        { results: [{ status: 'error', error: 'CONSENT_REQUIRED', message: 'no consent' }] },
+        { status: 422, code: 'consent_required', error: 'CONSENT_REQUIRED', detail: 'no consent' },
         422,
       )) as unknown as typeof fetch;
 
     await expect(
       applyTo({ action: 'apply', from: 'seeker', to: 'provider' }).run(ctx(http, { ...twoProfiles })),
-    ).rejects.toThrow(/CONSENT_REQUIRED/);
+    ).rejects.toThrow(/consent_required/);
+  });
+
+  test('fails on a 200 batch answer, which means the body was sent as a batch', async () => {
+    const http = (async () =>
+      json(
+        { summary: { total: 1, succeeded: 1, failed: 0 }, results: [{ action_id: 'act_1' }] },
+        200,
+      )) as unknown as typeof fetch;
+
+    await expect(
+      applyTo({ action: 'apply', from: 'seeker', to: 'provider' }).run(ctx(http, { ...twoProfiles })),
+    ).rejects.toThrow(/create action 200/);
   });
 });
 
 describe('respondToRequest', () => {
-  test('sends a batch, because the route rejects a bare object', async () => {
+  test('posts the new status to the action in the responder\'s own session', async () => {
+    let url = '';
+    let headers: Record<string, string> = {};
     let sent: unknown;
-    const http = (async (_url: string, init?: RequestInit) => {
+    const http = (async (u: string, init?: RequestInit) => {
+      url = u;
+      headers = init?.headers as Record<string, string>;
       sent = JSON.parse(String(init?.body));
-      return json({ summary: { total: 1, succeeded: 1, failed: 0 }, results: [{}] });
+      return json({ action_id: 'act_1', action_type: 'apply', action_status: 'accepted', update_count: 1 });
     }) as unknown as typeof fetch;
 
     await respondToRequest({ as: 'provider', status: 'accepted' }).run(
       ctx(http, { ...twoProfiles, actionId: 'act_1' }),
     );
 
-    expect(Array.isArray(sent)).toBe(true);
+    expect(url).toBe('http://signals/api/v1/actions/act_1/status');
+    expect(headers.cookie).toBe('sid=p@b.test');
+    expect(sent).toMatchObject({ action_status: 'accepted' });
   });
 
-  test('fails on a 200 whose single row failed', async () => {
-    // The shape that makes bulk routes dangerous to assert on: HTTP 200,
-    // nothing accepted.
+  test('fails when the action did not reach the status asked for', async () => {
     const http = (async () =>
-      json({
-        summary: { total: 1, succeeded: 0, failed: 1 },
-        results: [{ status: 'error', error: 'NOT_ACTION_PARTICIPANT' }],
-      })) as unknown as typeof fetch;
+      json({ action_id: 'act_1', action_status: 'pending', update_count: 0 })) as unknown as typeof fetch;
 
     await expect(
       respondToRequest({ as: 'provider', status: 'accepted' }).run(
         ctx(http, { ...twoProfiles, actionId: 'act_1' }),
       ),
-    ).rejects.toThrow(/NOT_ACTION_PARTICIPANT/);
+    ).rejects.toThrow(/is pending, not accepted/);
+  });
+
+  test('reports the problem code on a refusal', async () => {
+    const http = (async () =>
+      json({ status: 404, code: 'action_not_found', error: 'ACTION_NOT_FOUND' }, 404)) as unknown as typeof fetch;
+
+    await expect(
+      respondToRequest({ as: 'provider', status: 'accepted' }).run(
+        ctx(http, { ...twoProfiles, actionId: 'act_1' }),
+      ),
+    ).rejects.toThrow(/action_not_found/);
   });
 });

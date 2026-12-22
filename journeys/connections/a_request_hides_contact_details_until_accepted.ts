@@ -31,5 +31,6 @@ export const aRequestHidesContactDetailsUntilAccepted = {
       expectContactDetailsHidden({ as: 'seeker' }),
     ],
   }),
-  requires: ['http', 'redis', 'postgres'] as const,
+  // mail: the person logs in with a code sent by email to act as themselves.
+  requires: ['http', 'redis', 'postgres', 'mail'] as const,
 };
