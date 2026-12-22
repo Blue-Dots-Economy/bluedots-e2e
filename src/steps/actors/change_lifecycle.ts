@@ -16,6 +16,10 @@ const ACTIONS = { paused: 'pause', live: 'unpause', retired: 'retire' } as const
  * exactly as createProfile does, and the journey that follows can assert
  * the transition actually traversed the spine rather than that the row
  * changed.
+ *
+ * As the service caller with its network_service acting org, which reaches
+ * every profile: `POST /items/{id}/lifecycle` keeps that bypass for service
+ * callers, so this does not depend on which org holds the profile.
  */
 export const changeLifecycle = (spec: { to: keyof typeof ACTIONS }) =>
   step({
@@ -37,15 +41,18 @@ export const changeLifecycle = (spec: { to: keyof typeof ACTIONS }) =>
         state.mailBaseline = await captureMailBaseline(ctx.mail);
       }
 
-      const res = await ctx.http(`${ctx.endpoints.signalsApi}/api/v1/item/lifecycle`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          authorization: `Bearer ${await auth.aggregatorToken()}`,
-          'x-acting-org-id': auth.actingOrgId,
+      const res = await ctx.http(
+        `${ctx.endpoints.signalsApi}/api/v1/items/${encodeURIComponent(key.id)}/lifecycle`,
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: `Bearer ${await auth.aggregatorToken()}`,
+            'x-acting-org-id': auth.actingOrgId,
+          },
+          body: JSON.stringify({ action: ACTIONS[spec.to] }),
         },
-        body: JSON.stringify({ item_id: key.id, action: ACTIONS[spec.to] }),
-      });
+      );
 
       if (!res.ok) {
         throw new Error(
