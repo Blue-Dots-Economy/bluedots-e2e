@@ -41,6 +41,8 @@ describe('buildItemState', () => {
   test.each([
     '^(\\+[1-9][0-9]{9,14}|[6-9][0-9]{9})$',
     '^(\\+[1-9][0-9]{9,14}|0?[1-9][0-9]{9})$',
+    // E.164 only, as the network schemas now require.
+    '^\\+[1-9][0-9]{9,14}$',
   ])('generates a phone number the per-country pattern %s accepts', (pattern) => {
     const schema = { required: ['phone'], properties: { phone: { type: 'string', pattern } } };
 

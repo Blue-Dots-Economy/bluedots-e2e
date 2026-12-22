@@ -70,10 +70,13 @@ function valueFor(name: string, prop: PropSchema, seed: string): unknown {
       // rather than silently.
       if (prop.pattern === '^[0-9]{10}$') return digits(s, 10);
       if (prop.pattern) {
-        // A ten-digit Indian mobile starting with 9 satisfies the per-country
-        // phone patterns; it is used only where the schema's own regex agrees.
+        // A ten-digit Indian mobile starting with 9, bare or in E.164 form,
+        // satisfies the phone patterns the schemas use; one is used only
+        // where the schema's own regex agrees.
         const mobile = mobileFor(s);
-        if (new RegExp(prop.pattern).test(mobile)) return mobile;
+        const re = new RegExp(prop.pattern);
+        const phone = [mobile, `+91${mobile}`].find((p) => re.test(p));
+        if (phone) return phone;
         throw new Error(`FIXTURE_UNSUPPORTED: no generator for pattern ${prop.pattern}`);
       }
       // Every generated string is seed-distinct, not just vectorized ones.
