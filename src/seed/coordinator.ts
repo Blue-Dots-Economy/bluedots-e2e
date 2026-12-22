@@ -59,7 +59,10 @@ export async function seedCoordinator(
   const { org_id: orgId } = (await res.json()) as { org_id?: string };
   if (!orgId) throw new Error('SEED_FAILED: the aggregator upsert returned no org_id');
 
-  const username = `journey-coordinator-${spec.slug}`;
+  // Fixed, not derived from the slug: every stack imports a fresh realm, so
+  // the name cannot collide, and a slug built from a long seed overflows the
+  // 64-character limit on an email's local part, which Keycloak rejects.
+  const username = 'journey-coordinator';
   const password = `journey-coordinator-${spec.slug}-pw`;
   const userId = await deps.admin.createUser(deps.realm, {
     username,

@@ -49,6 +49,18 @@ describe('seedCoordinator', () => {
     expect(out).toMatchObject({ orgId: 'org_agg', username: users[0]!.username });
   });
 
+  test('keeps the email within the 64-character local part however long the slug', async () => {
+    const http = (async () => new Response(JSON.stringify({ org_id: 'org_agg' }), { status: 200 })) as unknown as typeof fetch;
+    const { admin, users } = adminRecording();
+
+    await seedCoordinator(
+      { http, signalsApi: 'http://signals', serviceToken: async () => 'svc', serviceOrgId: 'org_svc', admin, realm: 'r' },
+      { slug: `journey-agg-${'x'.repeat(80)}`, domains: ['seeker'] },
+    );
+
+    expect(users[0]!.email!.split('@')[0]!.length).toBeLessThanOrEqual(64);
+  });
+
   test('fails the boot when the org was not created, before any realm user exists', async () => {
     const http = (async () => new Response('{"error":"NOT_NETWORK_SERVICE"}', { status: 403 })) as unknown as typeof fetch;
     const { admin, users } = adminRecording();
