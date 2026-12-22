@@ -19,6 +19,8 @@ import { resetFor } from './base_services.js';
 export function renderOverlay(opts: {
   target: ResolvedTarget;
   digests: Record<string, string>;
+  /** Locally built images that replace a service's registry digest (JOURNEY_LOCAL_IMAGES). */
+  localImages?: Record<string, string>;
   timing: Record<string, string>;
   /** Absolute path to the aggregator-dpg checkout (render script + themes). */
   aggregatorRoot?: string;
@@ -43,6 +45,8 @@ export function renderOverlay(opts: {
   embedder?: 'tei' | 'stub';
 }): string {
   const { target, digests, timing, aggregatorRoot, realmDir, notificationSecretsDir } = opts;
+  const image = (service: string, path: string) =>
+    opts.localImages?.[service] ?? `ghcr.io/blue-dots-economy/${path}@${digests[service]}`;
 
   // Mount the target DIRECTORY, not the single network.json.
   // loadConsentConfigs reads consent.json from dirname(NETWORK_CONFIG_LOCAL_FILE),
@@ -181,7 +185,7 @@ ${reset('keycloak')}
   # NS sends real SMTP to the stack's mailpit; journeys read delivered mail
   # over Mailpit's API.
   notification-service:
-    image: ghcr.io/blue-dots-economy/notification-service@${digests['notification-service']}
+    image: ${image('notification-service', 'notification-service')}
     restart: unless-stopped
     depends_on:
       redis:
@@ -263,7 +267,7 @@ ${
     # points at http://tei-embeddings:80/v1, so nothing downstream needs to
     # know which embedder is running. Runs from the signals-search image,
     # which this stack already pulls, so choosing the stub adds no image.
-    image: ghcr.io/blue-dots-economy/signals-search@${digests['signals-search']}
+    image: ${image('signals-search', 'signals-search')}
     platform: !reset null
     entrypoint: !override ["node"]
     command: !override ["/stub/stub_embedder.js"]
@@ -279,7 +283,7 @@ ${
   # fixtures/stub_permissions.js. Runs in the signals-search image, which
   # this stack already pulls and which ships node, so it adds no image.
   permissions-stub:
-    image: ghcr.io/blue-dots-economy/signals-search@${digests['signals-search']}
+    image: ${image('signals-search', 'signals-search')}
     entrypoint: ["node"]
     command: ["/stub/stub_permissions.js"]
     volumes:
@@ -314,7 +318,7 @@ ${reset('signals-bootstrap')}
       - ${networkMount}
 
   signals-api:
-    image: ghcr.io/blue-dots-economy/signals-dpg/api@${digests['signals-dpg']}
+    image: ${image('signals-dpg', 'signals-dpg/api')}
     build: !reset null
 ${reset('signals-api')}
     # The image ships --interval=30s --start-period=10s --retries=3. Booting
@@ -378,7 +382,7 @@ ${reset('signals-api')}
     profiles: ["ui"]
 
   signals-search-api:
-    image: ghcr.io/blue-dots-economy/signals-search@${digests['signals-search']}
+    image: ${image('signals-search', 'signals-search')}
 ${reset('signals-search-api')}
     environment:
 ${searchEnv}
@@ -386,7 +390,7 @@ ${searchEnv}
       - ${networkMount}
 
   signals-search-worker:
-    image: ghcr.io/blue-dots-economy/signals-search@${digests['signals-search']}
+    image: ${image('signals-search', 'signals-search')}
 ${reset('signals-search-worker')}
     environment:
 ${searchEnv}

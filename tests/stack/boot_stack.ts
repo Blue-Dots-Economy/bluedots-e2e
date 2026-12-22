@@ -19,6 +19,7 @@ import {
 } from '../../src/targets/target_schemas.js';
 import {
   imageTagsFromEnv,
+  localImagesFromEnv,
   releaseTagFromEnv,
   seedFromEnv,
   targetFromEnv,
@@ -109,11 +110,20 @@ export async function bootStack(
   // resolving only inspects manifests -- it pulls nothing. Only the two
   // that boot are required, so a tag not cut fleet-wide does not stop a run
   // that never needed the other images.
-  const digests = await resolveDigests(
-    Object.fromEntries(SERVICES.map((s) => [s, imageRef(s, 'api', tags[s])])),
-    dockerInspector,
-    { required: [...BOOTED_SERVICES] },
-  );
+  // A locally built image is not resolved against the registry; its entry
+  // in the run's digests names it as local, so the report cannot read as a
+  // verified release.
+  const localImages = localImagesFromEnv(process.env);
+  const digests = {
+    ...(await resolveDigests(
+      Object.fromEntries(
+        SERVICES.filter((s) => !(s in localImages)).map((s) => [s, imageRef(s, 'api', tags[s])]),
+      ),
+      dockerInspector,
+      { required: BOOTED_SERVICES.filter((s) => !(s in localImages)) },
+    )),
+    ...Object.fromEntries(Object.entries(localImages).map(([s, ref]) => [s, `local image ${ref}`])),
+  };
 
   const provider = new ComposeProvider(resolved, {
     run: dockerRun,
@@ -125,6 +135,7 @@ export async function bootStack(
     readBaseFile: async (p) => readFile(p, 'utf8'),
     assertBindSources,
     digests,
+    localImages,
     baseFile: join(signalsDpgRoot(), 'local-setup', 'docker-compose.yml'),
     runDir: await mkdtemp(join(tmpdir(), `journey-${opts.name ? `${opts.name}-` : ''}`)),
     ...(opts.name ? { projectSuffix: opts.name } : {}),

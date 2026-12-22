@@ -28,6 +28,8 @@ export type ComposeDeps = {
     sources: readonly import('./overlay.js').BindSource[],
   ) => Promise<void>;
   digests: Record<string, string>;
+  /** Locally built images replacing a service's registry digest. */
+  localImages?: Record<string, string>;
   baseFile: string;
   runDir: string;
   /** Absolute path to the aggregator-dpg checkout (realm + themes source). */
@@ -195,6 +197,7 @@ export class ComposeProvider implements EnvironmentProvider {
       renderOverlay({
         target: this.target,
         digests: this.deps.digests,
+        ...(this.deps.localImages ? { localImages: this.deps.localImages } : {}),
         timing: env,
         aggregatorRoot: this.deps.aggregatorRoot,
         realmDir,

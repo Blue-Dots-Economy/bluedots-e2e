@@ -512,3 +512,14 @@ describe('permission check', () => {
     expect(block).toContain('signals-search@sha256:b');
   });
 });
+
+describe('local images', () => {
+  test('boots a locally built image in place of the registry digest', () => {
+    const yaml = renderOverlay({ ...OPTS, localImages: { 'signals-dpg': 'e2e-signals-api:dev' } });
+
+    expect(yaml).toMatch(/^\s*image: e2e-signals-api:dev$/m);
+    expect(yaml).not.toContain('signals-dpg/api@');
+    // Other services keep their pinned digest.
+    expect(yaml).toContain('signals-search@sha256:b');
+  });
+});

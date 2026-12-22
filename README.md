@@ -65,6 +65,7 @@ before this repo's change merges.
 | --- | --- |
 | `JOURNEY_TARGET` | Which `(dot, instance)` to verify, e.g. `purple_dot` or `blue_dot/ka-dhwd`. Required in CI: a run that quietly picks one verifies something nobody asked for. |
 | `JOURNEY_RELEASE_TAG` | The release being verified. Every service's image defaults to this tag. |
+| `JOURNEY_LOCAL_IMAGES` | Locally built images to boot instead of the registry's, as `service=image` pairs (for example `signals-dpg=e2e-signals-api:dev`), to verify a provider change before it is published. The run's facts name the local image, never a registry digest. |
 | `JOURNEY_IMAGE_TAGS` | Per-service overrides as `service=tag` pairs. A release is not always one tag across four repos. An unknown service name is rejected rather than ignored. |
 | `JOURNEY_SEED` | Reproduces a run's fixtures and its participant exactly. Printed by every run; pass it back to replay one. |
 | `EMBEDDER` | `stub` swaps the real TEI embedder for a stub — a much smaller, faster boot. Defaults to real TEI, whose vectors are the ones production computes. |
