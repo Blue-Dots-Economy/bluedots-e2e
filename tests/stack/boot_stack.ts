@@ -216,8 +216,8 @@ async function seedBootedStack(
       realm: stackEnv.KEYCLOAK_REALM!,
     },
     {
-      // The run's seed, so a replay of the same run lands on the same org
-      // and two runs on one stack do not collide.
+      // From the run's seed, so the org is named after the run. Every run
+      // boots its own stack, so the coordinator's realm user is always new.
       slug: `journey-agg-${seed.toLowerCase().replace(/[^a-z0-9-]+/g, '-')}`,
       domains: target.domains,
     },
