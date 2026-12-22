@@ -18,6 +18,11 @@ export { nameAGuardian } from './actors/name_a_guardian.js';
 export { submitSupportRequest } from './actors/submit_support_request.js';
 export { registerAccount } from './actors/register_account.js';
 export { createProfileAsSelf } from './actors/create_profile_as_self.js';
+export {
+  onboardAsCoordinator,
+  expectFoundByPhone,
+  expectRevealedToCoordinator,
+} from './actors/coordinator.js';
 export { applyTo } from './actors/apply_to.js';
 export { respondToRequest } from './actors/respond_to_request.js';
 export { waitUntilThisItemIndexed } from './awaiters/wait_for_indexing.js';

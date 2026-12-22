@@ -1,7 +1,7 @@
 import { step, type StepContext } from '../../journey/define_journey.js';
 import { requireContext, requireState } from '../../journey/state.js';
 import type { JourneyState } from '../../journey/state.js';
-import type { ItemSchema } from '../../targets/target_schemas.js';
+import { privateFieldsOf } from '../../targets/target_schemas.js';
 import { ownerHeaders } from '../actors/owner_session.js';
 
 /** `GET /actions/{id}?reveal=contact`: the action, with the counterparty under `contact`. */
@@ -15,20 +15,6 @@ type ActionReadResponse = {
   /** problem+json on a refusal. */
   code?: string;
 };
-
-/**
- * The fields the schema itself marks as contact details.
- *
- * Read from the target's schema rather than named here, so this asserts
- * against whatever THAT network considers private -- blue_dot's provider
- * marks hiringManagerName / hiringManagerPhoneNumber / hiringManagerEmail,
- * and another network marks something else.
- */
-function privateFieldsOf(schema: ItemSchema): string[] {
-  return Object.entries(schema.properties ?? {})
-    .filter(([, spec]) => (spec as { private?: boolean })?.private === true)
-    .map(([field]) => field);
-}
 
 async function readContactDetails(
   ctx: StepContext,

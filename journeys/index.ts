@@ -22,6 +22,7 @@ import { aSupportRequestReachesTheTeam } from './notifications/a_support_request
 import { editedProfileReachesBrowseFeed } from './search/edited_profile_reaches_browse_feed.js';
 import { aPersonSignsThemselvesUp } from './signup/a_person_signs_themselves_up.js';
 import { aPersonCreatesTheirOwnProfile } from './onboarding/a_person_creates_their_own_profile.js';
+import { aCoordinatorOnboardsForTheirOrganisation } from './onboarding/a_coordinator_onboards_for_their_organisation.js';
 import { aRequestHidesContactDetailsUntilAccepted } from './connections/a_request_hides_contact_details_until_accepted.js';
 import { anAcceptedRequestRevealsContactDetails } from './connections/an_accepted_request_reveals_contact_details.js';
 
@@ -50,6 +51,7 @@ export const ALL_JOURNEYS: readonly RunnableJourney[] = [
   participantIsNotDuplicated,
   aPersonSignsThemselvesUp,
   aPersonCreatesTheirOwnProfile,
+  aCoordinatorOnboardsForTheirOrganisation,
   // consent-and-data-disclosure
   profileWithoutConsentStaysHidden,
   onePersonOneDomain,
