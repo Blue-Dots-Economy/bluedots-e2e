@@ -24,7 +24,7 @@ export function renderOverlay(opts: {
   aggregatorRoot?: string;
   /** Directory holding the prepared realm export (see prepareRealm). */
   realmDir?: string;
-  /** Directory holding the stub embedder source, when embedder is 'stub'. */
+  /** Directory holding the stub sources (permission decisions, and the embedder when 'stub'). */
   stubDir?: string;
   /** Directory holding the generated internal-secrets.json. */
   notificationSecretsDir?: string;
@@ -273,7 +273,19 @@ ${
       - ${opts.stubDir ?? '/stub'}:/stub:ro
 `
       : ''
-  }  # Runs under the keycloak profile, which every run enables, and seeding
+  }  # Stands in for the OPA sidecar that answers Signals' permission check on
+  # a forwarded coordinator token. The real policy and role catalogue are
+  # served by a running aggregator-dpg, which this stack does not boot; see
+  # fixtures/stub_permissions.js. Runs in the signals-search image, which
+  # this stack already pulls and which ships node, so it adds no image.
+  permissions-stub:
+    image: ghcr.io/blue-dots-economy/signals-search@${digests['signals-search']}
+    entrypoint: ["node"]
+    command: ["/stub/stub_permissions.js"]
+    volumes:
+      - ${opts.stubDir ?? '/stub'}:/stub:ro
+
+  # Runs under the keycloak profile, which every run enables, and seeding
   # waits on it. Nothing reset its name before.
   keycloak-init:
 ${reset('keycloak-init')}
@@ -348,6 +360,15 @@ ${reset('signals-api')}
       # The base sets this to "true" for every signals container, and with it
       # on a guardian code is the fixed 000000 and is never sent at all.
       CREATE_TEST_OTP: "false"
+      # A coordinator's token, forwarded the way aggregator-dpg forwards it,
+      # runs as aggregator-dpg's service account for the coordinator's org.
+      # Signals then asks the permission check whether the coordinator's
+      # roles hold the route's capability.
+      KEYCLOAK_FORWARDED_CLIENTS: \${KEYCLOAK_FORWARDED_CLIENTS}
+      OPA_URL: http://permissions-stub:8181
+    depends_on:
+      permissions-stub:
+        condition: service_started
     volumes: !override
       - ${networkMount}
 

@@ -49,6 +49,13 @@ export type StepContext = {
      * client (`E2E_CLIENT_ID`). Ask per request: tokens expire during a run.
      */
     serviceToken: () => Promise<string>;
+    /**
+     * A coordinator of an aggregator org, signed in to the aggregator
+     * portal client. Sent to Signals as aggregator-dpg forwards it: the org
+     * comes from the token, and the coordinator's roles from the permission
+     * check. Present only where the stack forwards tokens.
+     */
+    coordinator?: { token: () => Promise<string>; orgId: string };
     /** A seeded service key; signals-search accepts only `x-api-key`. */
     searchApiKey: string;
     /** The harness's own network_service org, sent as `x-acting-org-id`. */

@@ -35,6 +35,14 @@ function digits(seed: string, count: number): string {
   return out.slice(0, count);
 }
 
+/**
+ * A ten-digit Indian mobile starting with 9, derived from the seed. Signals'
+ * default phone country is India, and its mobile check accepts this shape.
+ */
+export function mobileFor(seed: string): string {
+  return `9${digits(seed, 9)}`;
+}
+
 function valueFor(name: string, prop: PropSchema, seed: string): unknown {
   const s = `${seed}:${name}`;
 
@@ -64,7 +72,7 @@ function valueFor(name: string, prop: PropSchema, seed: string): unknown {
       if (prop.pattern) {
         // A ten-digit Indian mobile starting with 9 satisfies the per-country
         // phone patterns; it is used only where the schema's own regex agrees.
-        const mobile = `9${digits(s, 9)}`;
+        const mobile = mobileFor(s);
         if (new RegExp(prop.pattern).test(mobile)) return mobile;
         throw new Error(`FIXTURE_UNSUPPORTED: no generator for pattern ${prop.pattern}`);
       }

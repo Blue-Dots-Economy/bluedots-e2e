@@ -111,6 +111,15 @@ describe('aggregator realm rendering', () => {
     expect(env.SIGNALSTACK_CLIENT_SECRET).toBe(AGGREGATOR_CLIENT_SECRET);
   });
 
+  test('admits a coordinator token forwarded through aggregator-dpg', () => {
+    const env = buildStackEnv(TARGET);
+
+    // <user client>:<service client>; the service client must also be a
+    // listed service client, or Signals refuses to start.
+    expect(env.KEYCLOAK_FORWARDED_CLIENTS).toBe('aggregator-portal:aggregator-dpg');
+    expect(env.KEYCLOAK_SERVICE_CLIENT_IDS!.split(',')).toContain('aggregator-dpg');
+  });
+
   test('the signals-api secret matches on both sides of the token exchange', () => {
     const env = buildStackEnv(TARGET);
 

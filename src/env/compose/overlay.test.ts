@@ -492,3 +492,23 @@ describe('overlay: signals-api notifies with its keycloak token', () => {
     expect(api).toContain('CREATE_TEST_OTP: "false"');
   });
 });
+
+describe('permission check', () => {
+  test('points Signals at a stub that answers its permission check', () => {
+    // Without OPA_URL Signals refuses to start once forwarding is on, and
+    // the real sidecar needs a running aggregator-dpg to serve its bundle.
+    const yaml = renderOverlay(OPTS);
+
+    expect(yaml).toContain('permissions-stub:');
+    expect(yaml).toContain('/stub/stub_permissions.js');
+    expect(yaml).toMatch(/^\s*OPA_URL: http:\/\/permissions-stub:8181$/m);
+    expect(yaml).toMatch(/^\s*KEYCLOAK_FORWARDED_CLIENTS: \$\{KEYCLOAK_FORWARDED_CLIENTS\}$/m);
+  });
+
+  test('runs on the default embedder path too, reusing the search image', () => {
+    const yaml = renderOverlay(OPTS);
+    const block = yaml.split(/^  (?=[a-z])/m).find((b) => b.startsWith('permissions-stub:'))!;
+
+    expect(block).toContain('signals-search@sha256:b');
+  });
+});

@@ -5,6 +5,7 @@ import { ComposeProvider } from '../../src/env/compose/compose_provider.js';
 import { assertBindSources } from '../../src/env/compose/overlay.js';
 import { dockerRun } from '../../src/env/compose/docker_runner.js';
 import {
+  AGGREGATOR_PORTAL_CLIENT_ID,
   E2E_CLIENT_ID,
   E2E_CLIENT_SECRET,
   buildStackEnv,
@@ -30,6 +31,7 @@ import { seedIdentities, type SeedResult } from '../../src/seed/identities.js';
 import { grantSearchCallerKey } from '../../src/seed/search_api_key.js';
 import { createServiceTokenSource, obtainUserToken } from '../../src/seed/token.js';
 import { provisionServiceOrgAt } from '../../src/seed/service_org.js';
+import { seedCoordinator } from '../../src/seed/coordinator.js';
 import { createIngestProbe } from '../../src/awaiters/ingest_probe.js';
 import { createMailProbe } from '../../src/awaiters/mail_probe.js';
 import { createNotificationEvents } from '../../src/awaiters/notification_events.js';
@@ -200,6 +202,35 @@ async function seedBootedStack(
   });
   await serviceTokens.token();
 
+  const seed = seedFromEnv(process.env);
+  // A coordinator of an aggregator org, signed in to the portal client as a
+  // browser login would leave them. Their token goes to Signals the way
+  // aggregator-dpg forwards it.
+  const coordinator = await seedCoordinator(
+    {
+      http: fetch,
+      signalsApi: env.endpoints.signalsApi,
+      serviceToken: serviceTokens.token,
+      serviceOrgId: serviceOrg.orgId,
+      admin,
+      realm: stackEnv.KEYCLOAK_REALM!,
+    },
+    {
+      // The run's seed, so a replay of the same run lands on the same org
+      // and two runs on one stack do not collide.
+      slug: `journey-agg-${seed.toLowerCase().replace(/[^a-z0-9-]+/g, '-')}`,
+      domains: target.domains,
+    },
+  );
+  const coordinatorTokens = createServiceTokenSource({
+    baseUrl: env.endpoints.keycloak,
+    realm: stackEnv.KEYCLOAK_REALM!,
+    clientId: AGGREGATOR_PORTAL_CLIENT_ID,
+    clientSecret: stackEnv.AGGREGATOR_PORTAL_SECRET!,
+    user: { username: coordinator.username, password: coordinator.password },
+  });
+  await coordinatorTokens.token();
+
   // signals-api's own key for calling signals-search. Its value is fixed
   // at boot in stack_env; the row can only exist now, and nothing uses it
   // until the first discover request.
@@ -232,7 +263,7 @@ async function seedBootedStack(
     target,
     targetId,
     digests,
-    seed: seedFromEnv(process.env),
+    seed,
     name: opts.name ?? 'journeys',
     stackEnv,
     baseCtx: {
@@ -249,6 +280,7 @@ async function seedBootedStack(
         serviceToken: serviceTokens.token,
         searchApiKey: seeded.searchApiKey,
         actingOrgId: serviceOrg.orgId,
+        coordinator: { token: coordinatorTokens.token, orgId: coordinator.orgId },
         participantToken: seeded.participant.token,
       },
     },

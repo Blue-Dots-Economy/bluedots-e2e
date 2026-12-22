@@ -108,10 +108,9 @@ export class ComposeProvider implements EnvironmentProvider {
 
     // Mount the real file rather than writing a copy: the container then
     // runs exactly the module the tests import, so the two cannot drift.
-    const stubDir =
-      this.deps.embedder === 'stub'
-        ? fileURLToPath(new URL('../../fixtures', import.meta.url))
-        : undefined;
+    // Always mounted: the permission stub runs on every path, and the stub
+    // embedder when chosen.
+    const stubDir = fileURLToPath(new URL('../../fixtures', import.meta.url));
 
     // Fail before boot: Docker turns a missing bind source into an empty
     // directory, which surfaces as EISDIR inside a container much later --
@@ -145,7 +144,7 @@ export class ComposeProvider implements EnvironmentProvider {
             },
           ] as const)
         : []),
-      ...(stubDir ? ([{ path: stubDir, kind: 'directory' }] as const) : []),
+      { path: stubDir, kind: 'directory' } as const,
       // A single file, mounted where NS_SEED_FILE points. Mounted as a
       // directory instead, NS would fail to read its seed file minutes in.
       { path: cataloguePath, kind: 'file' },

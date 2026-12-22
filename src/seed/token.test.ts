@@ -71,6 +71,22 @@ describe('createServiceTokenSource', () => {
     expect(bodies[0]).toContain('client_secret=s3');
   });
 
+  test('signs a user in through the client with a password grant when given one', async () => {
+    const { fetcher, bodies } = grantOk(['t1']);
+    const source = createServiceTokenSource(
+      { ...REALM, clientId: 'aggregator-portal', user: { username: 'coord', password: 'pw' } },
+      fetcher as never,
+    );
+
+    expect(await source.token()).toBe('t1');
+    const body = new URLSearchParams(bodies[0]);
+    expect(body.get('grant_type')).toBe('password');
+    expect(body.get('username')).toBe('coord');
+    expect(body.get('password')).toBe('pw');
+    expect(body.get('client_id')).toBe('aggregator-portal');
+    expect(body.get('client_secret')).toBe('s3');
+  });
+
   test('reuses a token until shortly before it expires, then fetches a new one', async () => {
     const { fetcher, bodies } = grantOk(['t1', 't2'], 300);
     let clock = 0;

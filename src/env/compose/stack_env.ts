@@ -64,6 +64,13 @@ export const E2E_CLIENT_ID = 'bluedots-e2e';
 export const E2E_CLIENT_SECRET = 'journey-e2e-service-secret';
 
 /**
+ * The aggregator portal's user client: a coordinator logs in through it, and
+ * aggregator-dpg forwards that coordinator's token to Signals. Its secret is
+ * the AGGREGATOR_PORTAL_SECRET render-realm.sh writes into the realm.
+ */
+export const AGGREGATOR_PORTAL_CLIENT_ID = 'aggregator-portal';
+
+/**
  * The one HMAC key in notification-service's internal-secrets.json.
  *
  * NS refuses to boot without INTERNAL_SECRETS_JSON, so the file is still
@@ -130,6 +137,9 @@ export function buildStackEnv(target: ResolvedTarget): Record<string, string> {
     // harness provisions its own. Unlisted, a client's token is read as a
     // human's and refused.
     KEYCLOAK_SERVICE_CLIENT_IDS: `${AGGREGATOR_CLIENT_ID},${E2E_CLIENT_ID}`,
+    // A coordinator's portal token, forwarded by aggregator-dpg, runs as
+    // aggregator-dpg's service account for the coordinator's org.
+    KEYCLOAK_FORWARDED_CLIENTS: `${AGGREGATOR_PORTAL_CLIENT_ID}:${AGGREGATOR_CLIENT_ID}`,
     VOICE_DPG_SIGNALS_SECRET: 'journey-voice-dpg-secret',
     // Rendered into the signals-api client AND read by signals-api itself as
     // KEYCLOAK_API_CLIENT_SECRET. They must be the same value or the service
