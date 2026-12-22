@@ -40,6 +40,10 @@ workspace/
 Point elsewhere with `SIGNALS_DPG_PATH`, `AGGREGATOR_DPG_PATH` and
 `BLUEDOTS_SCHEMAS_PATH`. Docker must be running.
 
+`AGGREGATOR_DPG_PATH` must point at an aggregator-dpg `feature` (or newer) checkout:
+older realms have no `notification-service` client, so the guardian-code journeys
+cannot send mail.
+
 ```bash
 pnpm install
 pnpm test            # unit tests, no containers, seconds
