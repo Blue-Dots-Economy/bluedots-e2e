@@ -7,6 +7,7 @@ import {
   renderEnvFile,
   NOTIFICATION_KEY_ID,
   NOTIFICATION_SECRET,
+  E2E_CLIENT_SECRET,
 } from './stack_env.js';
 import { renderOverlay } from './overlay.js';
 import { assertCoversBaseServices } from './base_services.js';
@@ -17,6 +18,7 @@ import { assertSchemaReady } from '../schema_gate.js';
 import { enableDirectGrant, type KeycloakAdmin } from '../keycloak_setup.js';
 import { createKcadmAdmin } from '../kcadm.js';
 import { prepareRealm } from '../realm_prepare.js';
+import { addHarnessAccess } from '../realm_harness.js';
 
 
 export type ComposeDeps = {
@@ -170,10 +172,12 @@ export class ComposeProvider implements EnvironmentProvider {
       );
       const prepared = prepareRealm(JSON.parse(raw) as Record<string, unknown>);
       realmMutations.push(...prepared.mutations);
+      const harness = addHarnessAccess(prepared.realm, { e2eClientSecret: E2E_CLIENT_SECRET });
+      realmMutations.push(...harness.mutations);
       realmDir = join(this.deps.runDir, 'realms');
       await this.deps.writeFile(
         join(realmDir, 'realm.json'),
-        JSON.stringify(prepared.realm, null, 2),
+        JSON.stringify(harness.realm, null, 2),
       );
     }
 

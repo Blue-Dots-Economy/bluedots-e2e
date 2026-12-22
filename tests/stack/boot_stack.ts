@@ -5,8 +5,8 @@ import { ComposeProvider } from '../../src/env/compose/compose_provider.js';
 import { assertBindSources } from '../../src/env/compose/overlay.js';
 import { dockerRun } from '../../src/env/compose/docker_runner.js';
 import {
-  AGGREGATOR_CLIENT_ID,
-  AGGREGATOR_CLIENT_SECRET,
+  E2E_CLIENT_ID,
+  E2E_CLIENT_SECRET,
   buildStackEnv,
 } from '../../src/env/compose/stack_env.js';
 import { aggregatorRoot, schemasRoot, signalsDpgRoot } from '../../src/config/paths.js';
@@ -29,6 +29,7 @@ import { createKcadmAdmin } from '../../src/env/kcadm.js';
 import { seedIdentities, type SeedResult } from '../../src/seed/identities.js';
 import { grantSearchCallerKey } from '../../src/seed/search_api_key.js';
 import { createServiceTokenSource, obtainUserToken } from '../../src/seed/token.js';
+import { provisionServiceOrgAt } from '../../src/seed/service_org.js';
 import { createIngestProbe } from '../../src/awaiters/ingest_probe.js';
 import { createMailProbe } from '../../src/awaiters/mail_probe.js';
 import { createNotificationEvents } from '../../src/awaiters/notification_events.js';
@@ -184,16 +185,20 @@ async function seedBootedStack(
     },
   );
 
-  // The aggregator calls Signals with its Keycloak client-credentials token.
+  // The harness calls Signals as its own service client, acting for its own
+  // network_service org -- not as aggregator-dpg, whose client Signals
+  // narrows to QR registration once that is switched on. The org is
+  // provisioned here because db:seed:services knows only the product's DPGs.
+  const serviceOrg = await provisionServiceOrgAt(env.endpoints.postgresUrl, E2E_CLIENT_ID);
   // One grant now, so a realm or secret problem fails the boot here rather
   // than inside the first journey.
-  const aggregatorTokens = createServiceTokenSource({
+  const serviceTokens = createServiceTokenSource({
     baseUrl: env.endpoints.keycloak,
     realm: stackEnv.KEYCLOAK_REALM!,
-    clientId: AGGREGATOR_CLIENT_ID,
-    clientSecret: AGGREGATOR_CLIENT_SECRET,
+    clientId: E2E_CLIENT_ID,
+    clientSecret: E2E_CLIENT_SECRET,
   });
-  await aggregatorTokens.token();
+  await serviceTokens.token();
 
   // signals-api's own key for calling signals-search. Its value is fixed
   // at boot in stack_env; the row can only exist now, and nothing uses it
@@ -211,10 +216,9 @@ async function seedBootedStack(
   const notificationEvents = createNotificationEvents({
     exec: (svc, cmd) => provider.exec(svc, cmd),
   });
-  // Lets a step act AS a participant rather than as the aggregator holding
-  // the service key. Three routes -- self-create, accept, reveal -- act only
-  // for the person `request.user.id` names, and no service credential stands
-  // in for them.
+  // Lets a step act AS a participant rather than as the service caller, on
+  // the routes that act only for the person `request.user.id` names (consent,
+  // guardian, support). The owner routes take a browser session instead.
   const keys = createParticipantKeys({ postgresUrl: env.endpoints.postgresUrl });
 
   return {
@@ -242,9 +246,9 @@ async function seedBootedStack(
       notificationEvents,
       keys,
       auth: {
-        aggregatorToken: aggregatorTokens.token,
+        serviceToken: serviceTokens.token,
         searchApiKey: seeded.searchApiKey,
-        actingOrgId: seeded.aggregatorOrgId,
+        actingOrgId: serviceOrg.orgId,
         participantToken: seeded.participant.token,
       },
     },

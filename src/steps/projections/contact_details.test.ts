@@ -56,7 +56,7 @@ const ctx = (http: typeof fetch): StepContext => ({
   http,
   keys: { issueFor: async (userId) => `key-for-${userId}` },
   target,
-  auth: { aggregatorToken: async () => 'agg-tok', searchApiKey: 'k', actingOrgId: 'org', participantToken: 't' },
+  auth: { serviceToken: async () => 'agg-tok', searchApiKey: 'k', actingOrgId: 'org', participantToken: 't' },
 });
 
 const reply = (body: unknown, status = 200) =>

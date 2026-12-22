@@ -76,15 +76,26 @@ client secrets, database and Redis passwords — is owned by
 fixed test values for a stack that is booted fresh and never reachable
 outside its own compose network.
 
-The harness calls Signals the way the aggregator does: a client-credentials
-token from the `aggregator-dpg` Keycloak client (`SIGNALSTACK_CLIENT_SECRET`),
-plus `x-acting-org-id` naming the aggregator org `db:seed:services` created.
-Signals accepts it because the stack lists that client in
-`KEYCLOAK_SERVICE_CLIENT_IDS`; the seed gives aggregator-dpg no apikey and
-prints `apikey: (none)` for it. Tokens last five minutes, so steps ask for a
-current one per request (`createServiceTokenSource`). signals-search accepts
-only `x-api-key`, so search calls use the `raya-voice-bot` key the seed
-prints.
+The harness calls Signals as its own service: a client-credentials token
+from the `bluedots-e2e` Keycloak client, plus `x-acting-org-id` naming its
+own network_service org. Neither is in aggregator-dpg's realm export or in
+`db:seed:services`, so the harness adds the client to the realm before
+import (`addHarnessAccess`, listed in the run's realm mutations) and writes
+the org, service account and membership after boot (`provisionServiceOrg`).
+Signals accepts the token because the stack lists the client in
+`KEYCLOAK_SERVICE_CLIENT_IDS`. Nothing calls Signals as aggregator-dpg,
+whose client Signals narrows to QR registration once
+`SERVICE_NARROWED_CLIENT_IDS` is switched on. Tokens last five minutes, so
+steps ask for a current one per request (`createServiceTokenSource`).
+signals-search accepts only `x-api-key`, so search calls use the
+`raya-voice-bot` key the seed prints.
+
+A person acting for themselves on the owner routes (`/items`, `/actions`)
+logs in with a code sent by email, through the same forms a browser sees,
+and sends the session cookie with its CSRF token
+(`steps/actors/owner_session.ts`). On those routes an `x-api-key` is a
+service credential, so a participant's api key no longer stands in for
+them; it still does on the consent, guardian and support routes.
 
 Two guards run before the stack boots, both for ways the overlay has
 actually gone wrong. `assertCoversBaseServices` catches a service the base

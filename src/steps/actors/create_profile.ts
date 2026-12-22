@@ -105,7 +105,7 @@ export const createProfile = (spec: {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
-          authorization: `Bearer ${await auth.aggregatorToken()}`,
+          authorization: `Bearer ${await auth.serviceToken()}`,
           'x-acting-org-id': auth.actingOrgId,
         },
         body: JSON.stringify(

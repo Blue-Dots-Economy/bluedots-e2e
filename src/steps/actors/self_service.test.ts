@@ -49,7 +49,7 @@ const ctx = (
   probe: probe(lifecycle),
   keys: { issueFor: async (userId) => `key-for-${userId}` },
   target,
-  auth: { aggregatorToken: async () => 'agg-tok', searchApiKey: 'k', actingOrgId: 'org', participantToken: 't' },
+  auth: { serviceToken: async () => 'agg-tok', searchApiKey: 'k', actingOrgId: 'org', participantToken: 't' },
 });
 
 /** Sessions the journey already holds, so a step reuses them instead of logging in. */

@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { AGGREGATOR_CLIENT_ID, AGGREGATOR_CLIENT_SECRET, buildStackEnv } from './stack_env.js';
+import {
+  AGGREGATOR_CLIENT_ID,
+  AGGREGATOR_CLIENT_SECRET,
+  E2E_CLIENT_ID,
+  buildStackEnv,
+} from './stack_env.js';
 
 const TARGET = {
   id: 'blue_dot/ka-dhwd',
@@ -96,14 +101,14 @@ describe('aggregator realm rendering', () => {
     }
   });
 
-  test('lets the aggregator call Signals with its Keycloak client', () => {
+  test('accepts service tokens from the harness\'s own client and from aggregator-dpg', () => {
     const env = buildStackEnv(TARGET);
 
-    // The realm renders __SIGNALSTACK_CLIENT_SECRET__ into the aggregator-dpg
-    // client the harness signs in with, and Signals accepts that client's
-    // tokens only when it is listed as a service client.
+    // The harness calls as its own client. aggregator-dpg stays listed
+    // because forwarded coordinator tokens run as its service account, and
+    // render-realm.sh still needs its secret.
+    expect(env.KEYCLOAK_SERVICE_CLIENT_IDS!.split(',')).toEqual([AGGREGATOR_CLIENT_ID, E2E_CLIENT_ID]);
     expect(env.SIGNALSTACK_CLIENT_SECRET).toBe(AGGREGATOR_CLIENT_SECRET);
-    expect(env.KEYCLOAK_SERVICE_CLIENT_IDS).toBe(AGGREGATOR_CLIENT_ID);
   });
 
   test('the signals-api secret matches on both sides of the token exchange', () => {

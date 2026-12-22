@@ -20,7 +20,7 @@ const ctx = (http: typeof fetch): StepContext => ({
   seeded: {},
   http,
   probe,
-  auth: { aggregatorToken: async () => 'svc-tok', searchApiKey: 'k', actingOrgId: 'org_svc', participantToken: 't' },
+  auth: { serviceToken: async () => 'svc-tok', searchApiKey: 'k', actingOrgId: 'org_svc', participantToken: 't' },
 });
 
 const json = (body: unknown, status = 200) =>
