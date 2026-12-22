@@ -96,24 +96,9 @@ describe('expectEmailDelivered', () => {
     expect(asked).toEqual(['self-abc@example.test', 'support@bluedots.test']);
   });
 
-  test('resolves the guardian a step named, and reads values the journey recorded', async () => {
-    const state = {
-      ...baseState(),
-      guardianEmail: 'guardian-abc@example.test',
-      supportReference: 'SUP-1',
-    };
+  test('reads values the journey recorded', async () => {
+    const state = { ...baseState(), supportReference: 'SUP-1' };
     const asked: (string | undefined)[] = [];
-    await expectEmailDelivered({
-      to: { guardian: true },
-      about: 'a code to approve the account',
-      bodyMatches: /\b\d{6}\b/,
-      ...FAST,
-    }).run(
-      ctx({
-        state,
-        mail: mailOf([delivered('guardian-abc@example.test', { html: 'Code 123456' })], asked),
-      }),
-    );
 
     await expectEmailDelivered({
       to: { address: 'support@bluedots.test' },
@@ -133,13 +118,7 @@ describe('expectEmailDelivered', () => {
       }),
     );
 
-    expect(asked).toEqual(['guardian-abc@example.test', 'support@bluedots.test']);
-  });
-
-  test('labels the guardian in words', () => {
-    expect(
-      expectEmailDelivered({ to: { guardian: true }, about: 'a code to approve the account' }).label,
-    ).toBe('Emailed the guardian about a code to approve the account');
+    expect(asked).toEqual(['support@bluedots.test']);
   });
 
   test('fails when the mail went to someone else', async () => {

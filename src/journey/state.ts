@@ -53,8 +53,11 @@ export type JourneyState = {
     /** Known once they have logged in: the local user row exists only from then. */
     userId?: string;
   };
-  /** The guardian address a ward named, for the step that checks it was emailed. */
-  guardianEmail?: string;
+  /**
+   * The guardian sign-off body that was answered with a code. The code is
+   * bound to the body, so the sign-off sends exactly this again.
+   */
+  guardianSignOff?: { item_id: string; network: string; statements: { category: string; version: number }[] };
   /** The reference a support submission was answered with. */
   supportReference?: string;
   /**
@@ -83,7 +86,7 @@ const PROVIDED_BY: Record<keyof JourneyState, string> = {
   accounts: 'registerAccount',
   actionId: 'applyTo',
   signedUp: 'signUp',
-  guardianEmail: 'nameAGuardian',
+  guardianSignOff: 'askToSignOffTheWardProfile',
   supportReference: 'submitSupportRequest',
   mailBaseline: 'the step that triggers the email',
   sessions: 'the first step that acts as that person',

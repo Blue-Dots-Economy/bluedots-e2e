@@ -1,8 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { signUp } from './sign_up.js';
 import { logIn } from './log_in.js';
-import { recordAge } from './record_age.js';
-import { nameAGuardian } from './name_a_guardian.js';
 import { submitSupportRequest } from './submit_support_request.js';
 import type { StepContext } from '../../journey/define_journey.js';
 import type { MailMessage, MailProbe } from '../../awaiters/mail.js';
@@ -84,8 +82,6 @@ describe('labels', () => {
   test('every new step reads as prose', () => {
     for (const s of [
       logIn(),
-      recordAge({ age: 15 }),
-      nameAGuardian(),
       submitSupportRequest({ type: 'support_request', details: 'Cannot see my profile' }),
     ]) {
       expect(checkLabel(s.label), s.label).toEqual({ ok: true });
@@ -172,57 +168,6 @@ describe('logIn', () => {
     expect(sent.find((s) => s.method === 'POST' && String(s.body).startsWith('otp='))!.body).toBe(
       'otp=123456',
     );
-  });
-});
-
-describe('recordAge', () => {
-  test('records the age as the signed-up person', async () => {
-    const { http, sent } = server({ '/api/v1/consent/u18/dob': () => json({ isMinor: true }) });
-
-    await recordAge({ age: 15 }).run(ctx(http, signedUp()));
-
-    expect(sent[0]!.headers['x-api-key']).toBe('key-for-usr_self');
-    expect(sent[0]!.body).toEqual({ network: 'blue_dot', age: 15 });
-  });
-
-  test('fails when a minor age is not read as a minor', async () => {
-    const { http } = server({ '/api/v1/consent/u18/dob': () => json({ isMinor: false }) });
-
-    await expect(recordAge({ age: 15 }).run(ctx(http, signedUp()))).rejects.toThrow(/minor/);
-  });
-
-  test('needs the person to have logged in once', async () => {
-    const { http } = server({});
-    const state = { signedUp: { email: 'a@b.test', domain: 'seeker' } };
-
-    await expect(recordAge({ age: 15 }).run(ctx(http, state))).rejects.toThrow(/logged in/);
-  });
-});
-
-describe('nameAGuardian', () => {
-  test('names an email-only guardian, so no text message can be chosen', async () => {
-    const { http, sent } = server({ '/api/v1/consent/u18/guardian': () => json({ otpSent: true }) });
-    const state: Record<string, unknown> = signedUp();
-
-    await nameAGuardian().run(ctx(http, state));
-
-    const body = sent[0]!.body as Record<string, unknown>;
-    expect(sent[0]!.headers['x-api-key']).toBe('key-for-usr_self');
-    expect(body).toEqual({
-      network: 'blue_dot',
-      guardianName: 'Journey Guardian',
-      guardianEmail: 'journey-guardian-abc123@example.test',
-      guardianDeclarationAccepted: true,
-    });
-    expect(body).not.toHaveProperty('guardianPhone');
-    expect(state.guardianEmail).toBe('journey-guardian-abc123@example.test');
-    expect(state.mailBaseline).toBeDefined();
-  });
-
-  test('fails when no code was sent', async () => {
-    const { http } = server({ '/api/v1/consent/u18/guardian': () => json({ otpSent: false }) });
-
-    await expect(nameAGuardian().run(ctx(http, signedUp()))).rejects.toThrow(/no code/);
   });
 });
 

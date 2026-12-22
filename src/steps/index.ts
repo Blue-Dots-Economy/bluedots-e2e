@@ -13,8 +13,16 @@ export { editProfile } from './actors/edit_profile.js';
 export { expectSecondDomainRefused } from './actors/refused_second_domain.js';
 export { signUp } from './actors/sign_up.js';
 export { logIn } from './actors/log_in.js';
-export { recordAge } from './actors/record_age.js';
-export { nameAGuardian } from './actors/name_a_guardian.js';
+export {
+  startAWardProfile,
+  askToSignOffTheWardProfile,
+  signOffWithTheCode,
+} from './actors/guardian_sign_off.js';
+export {
+  withdrawProfileConsent,
+  giveProfileConsentAgain,
+  expectProfileConsent,
+} from './actors/consent_records.js';
 export { submitSupportRequest } from './actors/submit_support_request.js';
 export { registerAccount } from './actors/register_account.js';
 export { createProfileAsSelf } from './actors/create_profile_as_self.js';

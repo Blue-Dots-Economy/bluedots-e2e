@@ -47,6 +47,17 @@ describe('createRecorder', () => {
     expect(recorded).toContain('REDACTED');
   });
 
+  test('redacts the guardian code the sign-off sends as X-Guardian-OTP', async () => {
+    const rec = createRecorder((async () => new Response('ok')) as unknown as typeof fetch);
+
+    await rec.fetch('http://api/api/v1/guardian-sign-offs', {
+      method: 'POST',
+      headers: { 'x-guardian-otp': '482913' },
+    });
+
+    expect(JSON.stringify(rec.entries[0]!.requestHeaders)).not.toContain('482913');
+  });
+
   test('redacts one-time codes in bodies and urls, which the login posts', async () => {
     // The browser login posts the emailed code as a form field, and the
     // callback carries the authorisation code in its query.
