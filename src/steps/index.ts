@@ -10,11 +10,10 @@
 export { createProfile } from './actors/create_profile.js';
 export { changeLifecycle } from './actors/change_lifecycle.js';
 export { editProfile } from './actors/edit_profile.js';
-export { expectSecondDomainRefused } from './actors/refused_second_domain.js';
 export { signUp } from './actors/sign_up.js';
 export { logIn } from './actors/log_in.js';
 export { recordAge } from './actors/record_age.js';
-export { nameAGuardian } from './actors/name_a_guardian.js';
+export { askForAWardProfileCode } from './actors/ask_for_a_ward_profile_code.js';
 export { submitSupportRequest } from './actors/submit_support_request.js';
 export { registerAccount } from './actors/register_account.js';
 export { createProfileAsSelf } from './actors/create_profile_as_self.js';
