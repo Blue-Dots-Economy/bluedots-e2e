@@ -46,6 +46,10 @@ describe('signals-dpg contract', () => {
     expectTypeOf<SignalsPaths['/api/v1/items/{item_id}/lifecycle']['post']>().not.toBeNever();
     expectTypeOf<SignalsPaths['/api/v1/actions']['post']>().not.toBeNever();
     expectTypeOf<SignalsPaths['/api/v1/actions/{action_id}/status']['post']>().not.toBeNever();
+    expectTypeOf<SignalsPaths['/api/v1/accounts/{account_id}']['patch']>().not.toBeNever();
+    expectTypeOf<SignalsPaths['/api/v1/consent-records']['post']>().not.toBeNever();
+    expectTypeOf<SignalsPaths['/api/v1/consent-records']['get']>().not.toBeNever();
+    expectTypeOf<SignalsPaths['/api/v1/guardian-sign-offs']['post']>().not.toBeNever();
     expectTypeOf<SignalsPaths['/api/v1/actions/{action_id}']['get']>().not.toBeNever();
   });
 
