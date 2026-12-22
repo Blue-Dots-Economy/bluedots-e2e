@@ -8,6 +8,7 @@ import { retiredProfileLeavesSearch } from './lifecycle/retired_profile_leaves_s
 import { participantIsNotDuplicated } from './onboarding/participant_is_not_duplicated.js';
 import { onePersonOneDomain } from './onboarding/one_person_one_domain.js';
 import { profileWithoutConsentStaysHidden } from './consent/profile_without_consent_stays_hidden.js';
+import { consentIsRecordedReadAndWithdrawn } from './consent/consent_is_recorded_read_and_withdrawn.js';
 import { onboardingNotifiesTheParticipant } from './notifications/onboarding_notifies_the_participant.js';
 import { pausingNotifiesTheOwner } from './notifications/pausing_notifies_the_owner.js';
 import { retiringNotifiesTheOwner } from './notifications/retiring_notifies_the_owner.js';
@@ -54,6 +55,7 @@ export const ALL_JOURNEYS: readonly RunnableJourney[] = [
   aCoordinatorOnboardsForTheirOrganisation,
   // consent-and-data-disclosure
   profileWithoutConsentStaysHidden,
+  consentIsRecordedReadAndWithdrawn,
   onePersonOneDomain,
   aRequestHidesContactDetailsUntilAccepted,
   anAcceptedRequestRevealsContactDetails,
