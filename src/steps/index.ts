@@ -10,7 +10,6 @@
 export { createProfile } from './actors/create_profile.js';
 export { changeLifecycle } from './actors/change_lifecycle.js';
 export { editProfile } from './actors/edit_profile.js';
-export { expectSecondDomainRefused } from './actors/refused_second_domain.js';
 export { signUp } from './actors/sign_up.js';
 export { logIn } from './actors/log_in.js';
 export {

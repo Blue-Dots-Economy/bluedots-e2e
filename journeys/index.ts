@@ -6,7 +6,7 @@ import { browseFeedHonoursAFilter } from './search/browse_feed_honours_a_filter.
 import { pausedProfileLeavesSearch } from './lifecycle/paused_profile_leaves_search.js';
 import { retiredProfileLeavesSearch } from './lifecycle/retired_profile_leaves_search.js';
 import { participantIsNotDuplicated } from './onboarding/participant_is_not_duplicated.js';
-import { onePersonOneDomain } from './onboarding/one_person_one_domain.js';
+import { onePersonTwoDomains } from './onboarding/one_person_two_domains.js';
 import { profileWithoutConsentStaysHidden } from './consent/profile_without_consent_stays_hidden.js';
 import { consentIsRecordedReadAndWithdrawn } from './consent/consent_is_recorded_read_and_withdrawn.js';
 import { onboardingNotifiesTheParticipant } from './notifications/onboarding_notifies_the_participant.js';
@@ -56,7 +56,7 @@ export const ALL_JOURNEYS: readonly RunnableJourney[] = [
   // consent-and-data-disclosure
   profileWithoutConsentStaysHidden,
   consentIsRecordedReadAndWithdrawn,
-  onePersonOneDomain,
+  onePersonTwoDomains,
   aRequestHidesContactDetailsUntilAccepted,
   anAcceptedRequestRevealsContactDetails,
   // notifications
