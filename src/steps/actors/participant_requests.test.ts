@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { signUp } from './sign_up.js';
 import { logIn } from './log_in.js';
 import { recordAge } from './record_age.js';
-import { nameAGuardian } from './name_a_guardian.js';
+import { askForAWardProfileCode, WARD_AGE } from './ask_for_a_ward_profile_code.js';
 import { submitSupportRequest } from './submit_support_request.js';
 import type { StepContext } from '../../journey/define_journey.js';
 import type { MailMessage, MailProbe } from '../../awaiters/mail.js';
@@ -85,7 +85,7 @@ describe('labels', () => {
     for (const s of [
       logIn(),
       recordAge({ age: 15 }),
-      nameAGuardian(),
+      askForAWardProfileCode({ domain: 'seeker' }),
       submitSupportRequest({ type: 'support_request', details: 'Cannot see my profile' }),
     ]) {
       expect(checkLabel(s.label), s.label).toEqual({ ok: true });
@@ -199,30 +199,35 @@ describe('recordAge', () => {
   });
 });
 
-describe('nameAGuardian', () => {
-  test('names an email-only guardian, so no text message can be chosen', async () => {
-    const { http, sent } = server({ '/api/v1/consent/u18/guardian': () => json({ otpSent: true }) });
+describe('askForAWardProfileCode', () => {
+  const route = '/api/v1/consent/u18/profile-consent/precreate/issue';
+
+  test("asks, as the guardian, for a code to create a minor ward's profile", async () => {
+    const { http, sent } = server({ [route]: () => json({ otpSent: true, sent_to: 'j***' }) });
     const state: Record<string, unknown> = signedUp();
 
-    await nameAGuardian().run(ctx(http, state));
+    await askForAWardProfileCode({ domain: 'seeker' }).run(ctx(http, state));
 
-    const body = sent[0]!.body as Record<string, unknown>;
     expect(sent[0]!.headers['x-api-key']).toBe('key-for-usr_self');
-    expect(body).toEqual({
+    expect(sent[0]!.body).toEqual({
       network: 'blue_dot',
-      guardianName: 'Journey Guardian',
-      guardianEmail: 'journey-guardian-abc123@example.test',
-      guardianDeclarationAccepted: true,
+      item_domain: 'seeker',
+      subject_birth_year: new Date().getUTCFullYear() - WARD_AGE,
     });
-    expect(body).not.toHaveProperty('guardianPhone');
-    expect(state.guardianEmail).toBe('journey-guardian-abc123@example.test');
+    expect(WARD_AGE).toBeLessThan(18);
     expect(state.mailBaseline).toBeDefined();
   });
 
   test('fails when no code was sent', async () => {
-    const { http } = server({ '/api/v1/consent/u18/guardian': () => json({ otpSent: false }) });
+    const { http } = server({ [route]: () => json({ otpSent: false }) });
 
-    await expect(nameAGuardian().run(ctx(http, signedUp()))).rejects.toThrow(/no code/);
+    await expect(askForAWardProfileCode({ domain: 'seeker' }).run(ctx(http, signedUp()))).rejects.toThrow(/no code/);
+  });
+
+  test('fails with the answer when the code is refused', async () => {
+    const { http } = server({ [route]: () => json({ error: 'NOT_GATED' }, 409) });
+
+    await expect(askForAWardProfileCode({ domain: 'seeker' }).run(ctx(http, signedUp()))).rejects.toThrow(/409/);
   });
 });
 
