@@ -53,8 +53,6 @@ export type JourneyState = {
     /** Known once they have logged in: the local user row exists only from then. */
     userId?: string;
   };
-  /** The guardian address a ward named, for the step that checks it was emailed. */
-  guardianEmail?: string;
   /** The reference a support submission was answered with. */
   supportReference?: string;
   /**
@@ -83,7 +81,6 @@ const PROVIDED_BY: Record<keyof JourneyState, string> = {
   accounts: 'registerAccount',
   actionId: 'applyTo',
   signedUp: 'signUp',
-  guardianEmail: 'nameAGuardian',
   supportReference: 'submitSupportRequest',
   mailBaseline: 'the step that triggers the email',
   sessions: 'the first step that acts as that person',

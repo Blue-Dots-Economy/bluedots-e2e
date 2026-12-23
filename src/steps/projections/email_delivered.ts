@@ -6,7 +6,6 @@ import { awaitEmailDelivered } from '../../awaiters/mail.js';
 type Recipient =
   | { profile: string }
   | { signedUp: true }
-  | { guardian: true }
   | { address: string };
 
 /** A body fragment known only at run time, read from what an earlier step recorded. */
@@ -15,7 +14,6 @@ type Fragment = string | { fromState: 'supportReference' };
 function describeRecipient(to: Recipient): string {
   if ('profile' in to) return `the ${to.profile.replaceAll('_', ' ')}`;
   if ('signedUp' in to) return 'the person who signed up';
-  if ('guardian' in to) return 'the guardian';
   return to.address;
 }
 
@@ -54,7 +52,6 @@ async function expectEventRecorded(
 function resolveAddress(to: Recipient, state: JourneyState): string {
   if ('address' in to) return to.address;
   if ('signedUp' in to) return requireState(state, 'signedUp').email;
-  if ('guardian' in to) return requireState(state, 'guardianEmail');
 
   const profiles = requireState(state, 'profiles');
   const profile = profiles[to.profile];
