@@ -1,22 +1,23 @@
 import { step, type StepContext } from '../../journey/define_journey.js';
 import { requireContext, requireState } from '../../journey/state.js';
 import type { JourneyState } from '../../journey/state.js';
+import { ownerHeaders } from './owner_session.js';
 
-type PerformResponse = {
-  summary?: { total: number; succeeded: number; failed: number };
-  results?: { action_id?: string; action_status?: string; status?: string; error?: string; message?: string }[];
-};
+/** A created action, or the problem+json the route refused it with. */
+type CreateResponse = { action_id?: string; code?: string; detail?: string };
 
 /**
  * One participant asks another for something, as themselves.
  *
  * The whole reason the network exists, and the first thing in this suite
- * that needs a real second party: `/action/perform` records who initiated
- * from `request.user.id`, and the reveal at the end of the flow is granted
- * to that person and no one else.
+ * that needs a real second party: `POST /actions` from the owner's own
+ * session records them as the initiator through the source item they own,
+ * and the reveal at the end of the flow is granted to that person and no
+ * one else. There is no "on behalf of" field: the owner comes from the
+ * source item.
  *
  * The consent block is mandatory whenever the interaction declares
- * `reveals_pii_on_status` -- the route answers 422 CONSENT_REQUIRED before
+ * `reveals_pii_on_status` -- the route answers 422 consent_required before
  * creating anything -- because initiating IS the promise to share contact
  * details if the other side accepts.
  */
@@ -25,7 +26,6 @@ export const applyTo = (spec: { action: string; from: string; to: string }) =>
     label: `Asked the ${spec.to.replace(/_/g, ' ')} to ${spec.action.replace(/_/g, ' ')}`,
     run: async (ctx: StepContext) => {
       const state = ctx.state as JourneyState;
-      const keys = requireContext(ctx.keys, 'participant credentials');
       const probe = requireContext(ctx.probe, 'ingest probe');
       const profiles = requireState(state, 'profiles');
 
@@ -38,11 +38,10 @@ export const applyTo = (spec: { action: string; from: string; to: string }) =>
         );
       }
 
-      const apiKey = await keys.issueFor(from.userId, `actor-${spec.from}`);
+      const owner = await ownerHeaders(ctx, from);
 
-      // From the write model, not from /api/v1/item/fetch: that route scopes
-      // every query to `created_by = caller` -- it is the owner's "my
-      // profiles" list -- so the counterparty's item reads as absent there,
+      // From the write model, not from GET /api/v1/items: an owner reads only
+      // their own profiles there, so the counterparty's item reads as absent,
       // which is not the same thing as missing.
       const targetInstance = await probe.instanceUrl(to.key);
       if (!targetInstance) {
@@ -52,9 +51,11 @@ export const applyTo = (spec: { action: string; from: string; to: string }) =>
         );
       }
 
-      const res = await ctx.http(`${ctx.endpoints.signalsApi}/api/v1/action/perform`, {
+      // One object, so one action and a bare 201: an array is the batch form,
+      // which answers 200 with a result per entry.
+      const res = await ctx.http(`${ctx.endpoints.signalsApi}/api/v1/actions`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-api-key': apiKey },
+        headers: { 'content-type': 'application/json', ...owner },
         body: JSON.stringify({
           action_type: spec.action,
           source_item: {
@@ -79,15 +80,14 @@ export const applyTo = (spec: { action: string; from: string; to: string }) =>
         }),
       });
 
-      const body = (await res.json().catch(() => ({}))) as PerformResponse;
-      const [result] = body.results ?? [];
+      const body = (await res.json().catch(() => ({}))) as CreateResponse;
 
-      if (!res.ok || !result?.action_id) {
+      if (res.status !== 201 || !body.action_id) {
         throw new Error(
-          `STEP_FAILED: perform ${res.status} ${result?.error ?? ''} ${result?.message ?? JSON.stringify(body)}`,
+          `STEP_FAILED: create action ${res.status} ${body.code ?? ''} ${body.detail ?? JSON.stringify(body)}`,
         );
       }
 
-      state.actionId = result.action_id;
+      state.actionId = body.action_id;
     },
   });

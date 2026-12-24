@@ -1,5 +1,18 @@
 export type ItemSchema = { required?: string[]; properties?: Record<string, unknown> };
 
+/**
+ * The fields a schema marks `private`. Read from the target's schema rather
+ * than named in a step, so an assertion holds for whatever THAT network
+ * considers private -- blue_dot's provider marks hiringManagerName /
+ * hiringManagerPhoneNumber / hiringManagerEmail, another network something
+ * else.
+ */
+export function privateFieldsOf(schema: ItemSchema): string[] {
+  return Object.entries(schema.properties ?? {})
+    .filter(([, spec]) => (spec as { private?: boolean })?.private === true)
+    .map(([field]) => field);
+}
+
 export type NetworkConfig = {
   id: string;
   domains: { id: string; item_schemas: Record<string, unknown> }[];

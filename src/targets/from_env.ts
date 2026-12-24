@@ -141,3 +141,32 @@ export function imageTagsFromEnv(
 export function seedForJourney(runSeed: string, journeyId: string): string {
   return `${runSeed}-${journeyId.toLowerCase()}`;
 }
+
+/**
+ * Locally built images to boot instead of the registry's, as
+ * `JOURNEY_LOCAL_IMAGES=signals-dpg=e2e-signals-api:dev`. For verifying a
+ * provider change before it is published: the service is not resolved to a
+ * registry digest, and the run's facts name the local image instead, so a
+ * report can never pass a local build off as a release.
+ */
+export function localImagesFromEnv(
+  env: NodeJS.ProcessEnv | Record<string, string | undefined>,
+): Record<string, string> {
+  const raw = env.JOURNEY_LOCAL_IMAGES?.trim();
+  if (!raw) return {};
+  const known = ['signals-dpg', 'signals-search', 'notification-service'];
+  const out: Record<string, string> = {};
+  for (const entry of raw.split(',').map((e) => e.trim()).filter(Boolean)) {
+    const at = entry.indexOf('=');
+    const service = at < 0 ? entry : entry.slice(0, at).trim();
+    const ref = at < 0 ? '' : entry.slice(at + 1).trim();
+    if (!known.includes(service)) {
+      throw new Error(
+        `JOURNEY_LOCAL_IMAGES names "${service}", which this stack does not boot. Known: ${known.join(', ')}`,
+      );
+    }
+    if (!ref) throw new Error(`JOURNEY_LOCAL_IMAGES gives "${service}" no image`);
+    out[service] = ref;
+  }
+  return out;
+}

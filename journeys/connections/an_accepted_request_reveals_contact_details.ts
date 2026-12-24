@@ -18,7 +18,7 @@ import {
  * previously invisible here.
  *
  * The final assertion compares the VALUES the counterparty stored, not the
- * `revealed` flag: the pre-reveal view returns the same shape with those
+ * `contact.revealed` flag: a masked view returns the same shape with those
  * fields masked, so a decrypt that quietly stopped working would still
  * answer `revealed: true`.
  */
@@ -37,5 +37,6 @@ export const anAcceptedRequestRevealsContactDetails = {
       expectContactDetailsRevealed({ as: 'provider', of: 'seeker' }),
     ],
   }),
-  requires: ['http', 'redis', 'postgres'] as const,
+  // mail: the person logs in with a code sent by email to act as themselves.
+  requires: ['http', 'redis', 'postgres', 'mail'] as const,
 };

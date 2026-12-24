@@ -5,8 +5,9 @@ import { ComposeProvider } from '../../src/env/compose/compose_provider.js';
 import { assertBindSources } from '../../src/env/compose/overlay.js';
 import { dockerRun } from '../../src/env/compose/docker_runner.js';
 import {
-  AGGREGATOR_CLIENT_ID,
-  AGGREGATOR_CLIENT_SECRET,
+  AGGREGATOR_PORTAL_CLIENT_ID,
+  E2E_CLIENT_ID,
+  E2E_CLIENT_SECRET,
   buildStackEnv,
 } from '../../src/env/compose/stack_env.js';
 import { aggregatorRoot, schemasRoot, signalsDpgRoot } from '../../src/config/paths.js';
@@ -18,6 +19,7 @@ import {
 } from '../../src/targets/target_schemas.js';
 import {
   imageTagsFromEnv,
+  localImagesFromEnv,
   releaseTagFromEnv,
   seedFromEnv,
   targetFromEnv,
@@ -29,6 +31,8 @@ import { createKcadmAdmin } from '../../src/env/kcadm.js';
 import { seedIdentities, type SeedResult } from '../../src/seed/identities.js';
 import { grantSearchCallerKey } from '../../src/seed/search_api_key.js';
 import { createServiceTokenSource, obtainUserToken } from '../../src/seed/token.js';
+import { provisionServiceOrgAt } from '../../src/seed/service_org.js';
+import { seedCoordinator } from '../../src/seed/coordinator.js';
 import { createIngestProbe } from '../../src/awaiters/ingest_probe.js';
 import { createMailProbe } from '../../src/awaiters/mail_probe.js';
 import { createNotificationEvents } from '../../src/awaiters/notification_events.js';
@@ -106,11 +110,20 @@ export async function bootStack(
   // resolving only inspects manifests -- it pulls nothing. Only the two
   // that boot are required, so a tag not cut fleet-wide does not stop a run
   // that never needed the other images.
-  const digests = await resolveDigests(
-    Object.fromEntries(SERVICES.map((s) => [s, imageRef(s, 'api', tags[s])])),
-    dockerInspector,
-    { required: [...BOOTED_SERVICES] },
-  );
+  // A locally built image is not resolved against the registry; its entry
+  // in the run's digests names it as local, so the report cannot read as a
+  // verified release.
+  const localImages = localImagesFromEnv(process.env);
+  const digests = {
+    ...(await resolveDigests(
+      Object.fromEntries(
+        SERVICES.filter((s) => !(s in localImages)).map((s) => [s, imageRef(s, 'api', tags[s])]),
+      ),
+      dockerInspector,
+      { required: BOOTED_SERVICES.filter((s) => !(s in localImages)) },
+    )),
+    ...Object.fromEntries(Object.entries(localImages).map(([s, ref]) => [s, `local image ${ref}`])),
+  };
 
   const provider = new ComposeProvider(resolved, {
     run: dockerRun,
@@ -122,6 +135,7 @@ export async function bootStack(
     readBaseFile: async (p) => readFile(p, 'utf8'),
     assertBindSources,
     digests,
+    localImages,
     baseFile: join(signalsDpgRoot(), 'local-setup', 'docker-compose.yml'),
     runDir: await mkdtemp(join(tmpdir(), `journey-${opts.name ? `${opts.name}-` : ''}`)),
     ...(opts.name ? { projectSuffix: opts.name } : {}),
@@ -184,16 +198,49 @@ async function seedBootedStack(
     },
   );
 
-  // The aggregator calls Signals with its Keycloak client-credentials token.
+  // The harness calls Signals as its own service client, acting for its own
+  // network_service org -- not as aggregator-dpg, whose client Signals
+  // narrows to QR registration once that is switched on. The org is
+  // provisioned here because db:seed:services knows only the product's DPGs.
+  const serviceOrg = await provisionServiceOrgAt(env.endpoints.postgresUrl, E2E_CLIENT_ID);
   // One grant now, so a realm or secret problem fails the boot here rather
   // than inside the first journey.
-  const aggregatorTokens = createServiceTokenSource({
+  const serviceTokens = createServiceTokenSource({
     baseUrl: env.endpoints.keycloak,
     realm: stackEnv.KEYCLOAK_REALM!,
-    clientId: AGGREGATOR_CLIENT_ID,
-    clientSecret: AGGREGATOR_CLIENT_SECRET,
+    clientId: E2E_CLIENT_ID,
+    clientSecret: E2E_CLIENT_SECRET,
   });
-  await aggregatorTokens.token();
+  await serviceTokens.token();
+
+  const seed = seedFromEnv(process.env);
+  // A coordinator of an aggregator org, signed in to the portal client as a
+  // browser login would leave them. Their token goes to Signals the way
+  // aggregator-dpg forwards it.
+  const coordinator = await seedCoordinator(
+    {
+      http: fetch,
+      signalsApi: env.endpoints.signalsApi,
+      serviceToken: serviceTokens.token,
+      serviceOrgId: serviceOrg.orgId,
+      admin,
+      realm: stackEnv.KEYCLOAK_REALM!,
+    },
+    {
+      // From the run's seed, so the org is named after the run. Every run
+      // boots its own stack, so the coordinator's realm user is always new.
+      slug: `journey-agg-${seed.toLowerCase().replace(/[^a-z0-9-]+/g, '-')}`,
+      domains: target.domains,
+    },
+  );
+  const coordinatorTokens = createServiceTokenSource({
+    baseUrl: env.endpoints.keycloak,
+    realm: stackEnv.KEYCLOAK_REALM!,
+    clientId: AGGREGATOR_PORTAL_CLIENT_ID,
+    clientSecret: stackEnv.AGGREGATOR_PORTAL_SECRET!,
+    user: { username: coordinator.username, password: coordinator.password },
+  });
+  await coordinatorTokens.token();
 
   // signals-api's own key for calling signals-search. Its value is fixed
   // at boot in stack_env; the row can only exist now, and nothing uses it
@@ -211,10 +258,9 @@ async function seedBootedStack(
   const notificationEvents = createNotificationEvents({
     exec: (svc, cmd) => provider.exec(svc, cmd),
   });
-  // Lets a step act AS a participant rather than as the aggregator holding
-  // the service key. Three routes -- self-create, accept, reveal -- act only
-  // for the person `request.user.id` names, and no service credential stands
-  // in for them.
+  // Lets a step act AS a participant rather than as the service caller, on
+  // the routes that act only for the person `request.user.id` names (consent,
+  // guardian, support). The owner routes take a browser session instead.
   const keys = createParticipantKeys({ postgresUrl: env.endpoints.postgresUrl });
 
   return {
@@ -228,7 +274,7 @@ async function seedBootedStack(
     target,
     targetId,
     digests,
-    seed: seedFromEnv(process.env),
+    seed,
     name: opts.name ?? 'journeys',
     stackEnv,
     baseCtx: {
@@ -242,9 +288,10 @@ async function seedBootedStack(
       notificationEvents,
       keys,
       auth: {
-        aggregatorToken: aggregatorTokens.token,
+        serviceToken: serviceTokens.token,
         searchApiKey: seeded.searchApiKey,
-        actingOrgId: seeded.aggregatorOrgId,
+        actingOrgId: serviceOrg.orgId,
+        coordinator: { token: coordinatorTokens.token, orgId: coordinator.orgId },
         participantToken: seeded.participant.token,
       },
     },

@@ -38,20 +38,27 @@ export type StepContext = {
   /**
    * Mints a credential that authenticates AS a participant. Present only
    * where the environment offers postgres -- a journey where a person acts
-   * for themselves (creates their own profile, accepts a request, views the
-   * contact details they were granted) cannot be faked with the aggregator's
-   * service key, so it reports NOT COVERED elsewhere.
+   * for themselves on the consent, guardian or support routes cannot be
+   * faked with a service credential, so it reports NOT COVERED elsewhere.
+   * The owner routes (`/items`, `/actions`) take a browser session instead.
    */
   keys?: import('../env/participant_keys.js').ParticipantKeys;
   auth?: {
     /**
-     * A current client-credentials token for the aggregator-dpg Keycloak
-     * client, the way the aggregator calls Signals. Ask per request: tokens
-     * expire during a run.
+     * A current client-credentials token for the harness's own service
+     * client (`E2E_CLIENT_ID`). Ask per request: tokens expire during a run.
      */
-    aggregatorToken: () => Promise<string>;
+    serviceToken: () => Promise<string>;
+    /**
+     * A coordinator of an aggregator org, signed in to the aggregator
+     * portal client. Sent to Signals as aggregator-dpg forwards it: the org
+     * comes from the token, and the coordinator's roles from the permission
+     * check. Present only where the stack forwards tokens.
+     */
+    coordinator?: { token: () => Promise<string>; orgId: string };
     /** A seeded service key; signals-search accepts only `x-api-key`. */
     searchApiKey: string;
+    /** The harness's own network_service org, sent as `x-acting-org-id`. */
     actingOrgId: string;
     participantToken: string;
   };

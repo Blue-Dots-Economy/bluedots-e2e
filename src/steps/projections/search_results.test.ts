@@ -29,7 +29,7 @@ const ctx = (http: typeof fetch): StepContext => ({
   endpoints: { signalsApi: '', searchApi: 'http://search', keycloak: '', postgresUrl: '', redisUrl: '', mailpit: '' },
   seeded: {},
   http,
-  auth: { aggregatorToken: async () => 'agg-tok', searchApiKey: 'k', actingOrgId: 'org', participantToken: 't' },
+  auth: { serviceToken: async () => 'agg-tok', searchApiKey: 'k', actingOrgId: 'org', participantToken: 't' },
 });
 
 /** signals-search echoes the request context alongside the results. */

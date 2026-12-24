@@ -9,13 +9,12 @@ import {
 /**
  * `J17`. Every other profile in this suite is written by an aggregator
  * holding a service key, on somebody's behalf. This is the person doing it
- * themselves, which is the path most participants take and the one nothing
- * here covered: no service key, no acting org, no `created_by` -- the
- * caller owns what they write, and the route refuses `created_by` from
- * anyone who is not an admin api-key caller.
+ * themselves, which is the path most participants take: their own browser
+ * session, no service key, no acting org, no `account_id` -- `POST /items`
+ * takes the owner from the session.
  *
  * The consent carried on the create is what makes it live. Without it the
- * route answers 400 on a domain that gates go-live on consent, and a
+ * route refuses the create on a domain that gates go-live on consent, and a
  * regression that recorded the acceptance but failed to classify with it
  * would leave the profile draft -- a 201 on the way in and invisible
  * forever after, which is exactly the shape that survives a unit suite.
@@ -33,7 +32,7 @@ export const aPersonCreatesTheirOwnProfile = {
       expectFoundInSearch(),
     ],
   }),
-  // postgres for the credential and the lifecycle read, redis for the
-  // correlating awaiter.
-  requires: ['http', 'redis', 'postgres'] as const,
+  // postgres for the lifecycle read, redis for the correlating awaiter, mail
+  // for the code the person logs in with to act as themselves.
+  requires: ['http', 'redis', 'postgres', 'mail'] as const,
 };

@@ -44,14 +44,22 @@ export type ServiceTokenSource = { token: () => Promise<string> };
 
 /**
  * Client-credentials tokens for an integrating DPG's Keycloak client, cached
- * until shortly before they expire.
+ * until shortly before they expire. With `user`, a password grant for that
+ * user through the client instead -- a coordinator signing in to the portal
+ * client -- cached the same way.
  *
  * A run outlives one token (the realm issues 5-minute tokens), so callers ask
  * for a token per request instead of holding one. Concurrent callers share a
  * single in-flight grant.
  */
 export function createServiceTokenSource(
-  realm: { baseUrl: string; realm: string; clientId: string; clientSecret: string },
+  realm: {
+    baseUrl: string;
+    realm: string;
+    clientId: string;
+    clientSecret: string;
+    user?: { username: string; password: string };
+  },
   fetcher: typeof fetch = fetch,
   now: () => number = Date.now,
 ): ServiceTokenSource {
@@ -65,9 +73,16 @@ export function createServiceTokenSource(
         method: 'POST',
         headers: { 'content-type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({
-          grant_type: 'client_credentials',
           client_id: realm.clientId,
           client_secret: realm.clientSecret,
+          ...(realm.user
+            ? {
+                grant_type: 'password',
+                username: realm.user.username,
+                password: realm.user.password,
+                scope: 'openid',
+              }
+            : { grant_type: 'client_credentials' }),
         }).toString(),
       },
     );

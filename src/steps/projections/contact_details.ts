@@ -1,48 +1,39 @@
 import { step, type StepContext } from '../../journey/define_journey.js';
 import { requireContext, requireState } from '../../journey/state.js';
 import type { JourneyState } from '../../journey/state.js';
-import type { ItemSchema } from '../../targets/target_schemas.js';
+import { privateFieldsOf } from '../../targets/target_schemas.js';
+import { ownerHeaders } from '../actors/owner_session.js';
 
-type ContactDetailsResponse = {
+/** `GET /actions/{id}?reveal=contact`: the action, with the counterparty under `contact`. */
+type ActionReadResponse = {
   action_status?: string;
-  revealed?: boolean;
-  reveal_blocked_reason?: string;
-  other_actor?: { item?: { item_state?: Record<string, unknown> } };
+  contact?: {
+    revealed?: boolean;
+    reveal_blocked_reason?: string;
+    item?: { item_state?: Record<string, unknown> };
+  };
+  /** problem+json on a refusal. */
+  code?: string;
 };
-
-/**
- * The fields the schema itself marks as contact details.
- *
- * Read from the target's schema rather than named here, so this asserts
- * against whatever THAT network considers private -- blue_dot's provider
- * marks hiringManagerName / hiringManagerPhoneNumber / hiringManagerEmail,
- * and another network marks something else.
- */
-function privateFieldsOf(schema: ItemSchema): string[] {
-  return Object.entries(schema.properties ?? {})
-    .filter(([, spec]) => (spec as { private?: boolean })?.private === true)
-    .map(([field]) => field);
-}
 
 async function readContactDetails(
   ctx: StepContext,
   viewer: string,
-): Promise<{ status: number; body: ContactDetailsResponse; raw: string }> {
+): Promise<{ status: number; body: ActionReadResponse; raw: string }> {
   const state = ctx.state as JourneyState;
-  const keys = requireContext(ctx.keys, 'participant credentials');
   const actionId = requireState(state, 'actionId');
   const profile = requireState(state, 'profiles')[viewer];
   if (!profile) {
     throw new Error(`STEP_FAILED: no "${viewer}" profile in this journey to view as.`);
   }
 
-  const apiKey = await keys.issueFor(profile.userId, `actor-${viewer}`);
+  const owner = await ownerHeaders(ctx, profile);
   const res = await ctx.http(
-    `${ctx.endpoints.signalsApi}/api/v1/action/${actionId}/contact-details`,
-    { headers: { 'x-api-key': apiKey } },
+    `${ctx.endpoints.signalsApi}/api/v1/actions/${encodeURIComponent(actionId)}?reveal=contact`,
+    { headers: owner },
   );
   const raw = await res.text();
-  return { status: res.status, body: JSON.parse(raw || '{}') as ContactDetailsResponse, raw };
+  return { status: res.status, body: JSON.parse(raw || '{}') as ActionReadResponse, raw };
 }
 
 /**
@@ -50,7 +41,7 @@ async function readContactDetails(
  *
  * The end of the connection story, and the only place in the product where
  * one participant sees another's PII. Asserted on the VALUES, not on the
- * `revealed` flag: the pre-reveal view returns the same shape with those
+ * `contact.revealed` flag: a masked view returns the same shape with those
  * fields masked (`"j***"`), so a regression that stopped decrypting would
  * still answer `revealed: true` and a flag-only check would pass it.
  */
@@ -67,12 +58,12 @@ export const expectContactDetailsRevealed = (spec: { as: string; of: string }) =
 
       const { status, body, raw } = await readContactDetails(ctx, spec.as);
       if (status !== 200) {
-        throw new Error(`STEP_FAILED: contact-details ${status} ${raw}`);
+        throw new Error(`STEP_FAILED: action read with reveal ${status} ${raw}`);
       }
-      if (body.revealed !== true) {
+      if (body.contact?.revealed !== true) {
         throw new Error(
           `STEP_FAILED: the details were not revealed (reason: ` +
-            `${body.reveal_blocked_reason ?? 'none given'}, action is ${body.action_status}). ` +
+            `${body.contact?.reveal_blocked_reason ?? 'none given'}, action is ${body.action_status}). ` +
             `Both parties' profiles must be live and the status must be one the interaction ` +
             `declares in reveals_pii_on_status.`,
         );
@@ -87,7 +78,7 @@ export const expectContactDetailsRevealed = (spec: { as: string; of: string }) =
         );
       }
 
-      const seen = body.other_actor?.item?.item_state ?? {};
+      const seen = body.contact.item?.item_state ?? {};
       for (const field of fields) {
         const expected = counterparty.itemState[field];
         if (expected === undefined) continue;
@@ -117,17 +108,17 @@ export const expectContactDetailsHidden = (spec: { as: string }) =>
     run: async (ctx: StepContext) => {
       const { status, body, raw } = await readContactDetails(ctx, spec.as);
 
-      if (status === 200 && body.revealed === true) {
+      if (status === 200 && body.contact?.revealed === true) {
         throw new Error(
           `STEP_FAILED: the contact details were revealed on an action that is ` +
             `${body.action_status}, which the interaction does not declare as a revealing ` +
             `status. This is a disclosure, not a test failure.`,
         );
       }
-      if (status !== 403) {
+      if (status !== 403 || body.code !== 'contact_not_revealable') {
         throw new Error(
-          `STEP_FAILED: expected 403 PII_NOT_REVEALED before the request is accepted, got ` +
-            `${status} ${raw}`,
+          `STEP_FAILED: expected 403 contact_not_revealable before the request is accepted, ` +
+            `got ${status} ${raw}`,
         );
       }
     },

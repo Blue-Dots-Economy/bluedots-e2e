@@ -50,12 +50,22 @@ pnpm journey --list  # targets the schemas define
 `pnpm test:stack` is the whole suite: it boots once, runs every journey in
 `journeys/index.ts` against that stack, and writes `reports/`.
 
+The typed clients in `src/clients/generated/` come from each provider's
+`openapi.json` on GitHub (`pnpm clients:generate`, `SPEC_REF` picks the ref).
+To build against a provider change that is not pushed yet, point one service
+at a local file, for example
+`SPEC_FILE_SIGNALS_DPG=../signals-dpg/openapi.json pnpm clients:generate`.
+Only that client is regenerated, and its header and `PROVENANCE.txt` say it
+came from a local file: regenerate it from GitHub once the provider merges,
+before this repo's change merges.
+
 ## Environment
 
 | Variable | Meaning |
 | --- | --- |
 | `JOURNEY_TARGET` | Which `(dot, instance)` to verify, e.g. `purple_dot` or `blue_dot/ka-dhwd`. Required in CI: a run that quietly picks one verifies something nobody asked for. |
 | `JOURNEY_RELEASE_TAG` | The release being verified. Every service's image defaults to this tag. |
+| `JOURNEY_LOCAL_IMAGES` | Locally built images to boot instead of the registry's, as `service=image` pairs (for example `signals-dpg=e2e-signals-api:dev`), to verify a provider change before it is published. The run's facts name the local image, never a registry digest. |
 | `JOURNEY_IMAGE_TAGS` | Per-service overrides as `service=tag` pairs. A release is not always one tag across four repos. An unknown service name is rejected rather than ignored. |
 | `JOURNEY_SEED` | Reproduces a run's fixtures and its participant exactly. Printed by every run; pass it back to replay one. |
 | `EMBEDDER` | `stub` swaps the real TEI embedder for a stub — a much smaller, faster boot. Defaults to real TEI, whose vectors are the ones production computes. |
@@ -67,15 +77,26 @@ client secrets, database and Redis passwords — is owned by
 fixed test values for a stack that is booted fresh and never reachable
 outside its own compose network.
 
-The harness calls Signals the way the aggregator does: a client-credentials
-token from the `aggregator-dpg` Keycloak client (`SIGNALSTACK_CLIENT_SECRET`),
-plus `x-acting-org-id` naming the aggregator org `db:seed:services` created.
-Signals accepts it because the stack lists that client in
-`KEYCLOAK_SERVICE_CLIENT_IDS`; the seed gives aggregator-dpg no apikey and
-prints `apikey: (none)` for it. Tokens last five minutes, so steps ask for a
-current one per request (`createServiceTokenSource`). signals-search accepts
-only `x-api-key`, so search calls use the `raya-voice-bot` key the seed
-prints.
+The harness calls Signals as its own service: a client-credentials token
+from the `bluedots-e2e` Keycloak client, plus `x-acting-org-id` naming its
+own network_service org. Neither is in aggregator-dpg's realm export or in
+`db:seed:services`, so the harness adds the client to the realm before
+import (`addHarnessAccess`, listed in the run's realm mutations) and writes
+the org, service account and membership after boot (`provisionServiceOrg`).
+Signals accepts the token because the stack lists the client in
+`KEYCLOAK_SERVICE_CLIENT_IDS`. Nothing calls Signals as aggregator-dpg,
+whose client Signals narrows to QR registration once
+`SERVICE_NARROWED_CLIENT_IDS` is switched on. Tokens last five minutes, so
+steps ask for a current one per request (`createServiceTokenSource`).
+signals-search accepts only `x-api-key`, so search calls use the
+`raya-voice-bot` key the seed prints.
+
+A person acting for themselves on the owner routes (`/items`, `/actions`)
+logs in with a code sent by email, through the same forms a browser sees,
+and sends the session cookie with its CSRF token
+(`steps/actors/owner_session.ts`). On those routes an `x-api-key` is a
+service credential, so a participant's api key no longer stands in for
+them; it still does on the consent, guardian and support routes.
 
 Two guards run before the stack boots, both for ways the overlay has
 actually gone wrong. `assertCoversBaseServices` catches a service the base

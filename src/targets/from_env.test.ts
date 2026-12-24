@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import { imageTagsFromEnv, releaseTagFromEnv, seedForJourney, seedFromEnv, targetFromEnv } from './from_env.js';
+import {
+  imageTagsFromEnv,
+  localImagesFromEnv,
+  releaseTagFromEnv,
+  seedForJourney,
+  seedFromEnv,
+  targetFromEnv,
+} from './from_env.js';
 
 describe('targetFromEnv', () => {
   test('reads a dot-only target', () => {
@@ -138,5 +145,22 @@ describe('seedForJourney', () => {
 
   test('carries the run seed, so a failure names something findable', () => {
     expect(seedForJourney('run-1', 'J2')).toContain('run-1');
+  });
+});
+
+describe('localImagesFromEnv', () => {
+  test('maps a booted service to a locally built image', () => {
+    expect(localImagesFromEnv({ JOURNEY_LOCAL_IMAGES: 'signals-dpg=e2e-signals-api:dev' })).toEqual({
+      'signals-dpg': 'e2e-signals-api:dev',
+    });
+  });
+
+  test('is empty when unset, so every image comes from the registry', () => {
+    expect(localImagesFromEnv({})).toEqual({});
+  });
+
+  test('refuses a service the stack does not boot, and an entry with no image', () => {
+    expect(() => localImagesFromEnv({ JOURNEY_LOCAL_IMAGES: 'aggregator-dpg=x:1' })).toThrow(/does not boot/);
+    expect(() => localImagesFromEnv({ JOURNEY_LOCAL_IMAGES: 'signals-dpg=' })).toThrow(/no image/);
   });
 });

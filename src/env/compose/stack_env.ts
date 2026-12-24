@@ -45,9 +45,30 @@ const TIMING = {
  */
 export const KEYCLOAK_ISSUER = 'http://localhost:8080';
 
-/** The Keycloak client the aggregator calls Signals with, and its fixed test secret. */
+/**
+ * aggregator-dpg's Keycloak client and its fixed test secret. The harness
+ * does not call Signals with it: Signals pairs it with forwarded coordinator
+ * tokens, and narrows it to QR registration once that is switched on.
+ */
 export const AGGREGATOR_CLIENT_ID = 'aggregator-dpg';
 export const AGGREGATOR_CLIENT_SECRET = 'journey-signalstack-secret';
+
+/**
+ * The harness's own service client, and its fixed test secret. Every
+ * service call a journey makes (the `/admin/participant` upsert, lifecycle
+ * changes) goes through it, acting for the harness's own network_service
+ * org, so no step borrows another DPG's identity. Added to the realm by
+ * `addHarnessAccess`; its org is provisioned by `provisionServiceOrg`.
+ */
+export const E2E_CLIENT_ID = 'bluedots-e2e';
+export const E2E_CLIENT_SECRET = 'journey-e2e-service-secret';
+
+/**
+ * The aggregator portal's user client: a coordinator logs in through it, and
+ * aggregator-dpg forwards that coordinator's token to Signals. Its secret is
+ * the AGGREGATOR_PORTAL_SECRET render-realm.sh writes into the realm.
+ */
+export const AGGREGATOR_PORTAL_CLIENT_ID = 'aggregator-portal';
 
 /**
  * The one HMAC key in notification-service's internal-secrets.json.
@@ -109,13 +130,16 @@ export function buildStackEnv(target: ResolvedTarget): Record<string, string> {
     AGGREGATOR_PORTAL_SECRET: 'journey-aggregator-portal-secret',
     AGGREGATOR_BFF_SECRET: 'journey-aggregator-bff-secret',
     CAMPAIGN_MANAGER_SECRET: 'journey-campaign-manager-secret',
-    // The aggregator-dpg client's secret: the harness signs in with it, as
-    // the aggregator does, to call Signals as the aggregator.
+    // Rendered into the aggregator-dpg client. render-realm.sh needs it set.
     SIGNALSTACK_CLIENT_SECRET: AGGREGATOR_CLIENT_SECRET,
     // Clients Signals accepts client-credentials tokens from. Each must match
-    // the organization.slug db:seed:services creates. Empty, the aggregator's
-    // token is read as a human's and refused.
-    KEYCLOAK_SERVICE_CLIENT_IDS: AGGREGATOR_CLIENT_ID,
+    // an organization.slug: db:seed:services creates aggregator-dpg's, and the
+    // harness provisions its own. Unlisted, a client's token is read as a
+    // human's and refused.
+    KEYCLOAK_SERVICE_CLIENT_IDS: `${AGGREGATOR_CLIENT_ID},${E2E_CLIENT_ID}`,
+    // A coordinator's portal token, forwarded by aggregator-dpg, runs as
+    // aggregator-dpg's service account for the coordinator's org.
+    KEYCLOAK_FORWARDED_CLIENTS: `${AGGREGATOR_PORTAL_CLIENT_ID}:${AGGREGATOR_CLIENT_ID}`,
     VOICE_DPG_SIGNALS_SECRET: 'journey-voice-dpg-secret',
     // Rendered into the signals-api client AND read by signals-api itself as
     // KEYCLOAK_API_CLIENT_SECRET. They must be the same value or the service

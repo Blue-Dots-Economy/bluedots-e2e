@@ -29,6 +29,21 @@ export type JourneyState = {
    * yet; `profiles` is for people who already have one.
    */
   accounts?: Record<string, { userId: string; email: string }>;
+  /**
+   * People a coordinator onboarded for their aggregator org, by domain: the
+   * account `/accounts` found or created, the contact it was found by, and
+   * the profile the org then holds. Kept apart from `profiles`, which are
+   * created through the service upsert.
+   */
+  held?: Record<
+    string,
+    {
+      accountId: string;
+      phone: string;
+      email: string;
+      item?: { id: string; itemState: Record<string, unknown> };
+    }
+  >;
   /** The action a step performed, for the step that resolves it. */
   actionId?: string;
   /** Who signed themselves up, for the step that checks they are known. */
@@ -48,6 +63,11 @@ export type JourneyState = {
    * caused by the step.
    */
   mailBaseline?: import('../awaiters/mail.js').MailBaseline;
+  /**
+   * Browser sessions of people who acted as themselves, by email, so a
+   * person logs in once per journey however many steps act as them.
+   */
+  sessions?: Record<string, { userId: string; headers: Record<string, string> }>;
   baseline?: Baseline;
   seed?: string;
 };
@@ -63,6 +83,8 @@ const PROVIDED_BY: Record<keyof JourneyState, string> = {
   signedUp: 'signUp',
   supportReference: 'submitSupportRequest',
   mailBaseline: 'the step that triggers the email',
+  sessions: 'the first step that acts as that person',
+  held: 'onboardAsCoordinator',
   seed: 'the run',
 };
 

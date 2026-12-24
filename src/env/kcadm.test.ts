@@ -83,6 +83,26 @@ describe('createKcadmAdmin user operations', () => {
     expect(create).toContain('lastName=');
   });
 
+  test('sets user attributes as JSON arrays, so a multi-valued one keeps every value', async () => {
+    // A coordinator's org and roles are user attributes the portal client
+    // maps into its token; roles is multi-valued.
+    const calls: string[][] = [];
+    const exec = async (_s: string, cmd: readonly string[]) => {
+      calls.push([...cmd]);
+      return 'id\n';
+    };
+    const admin = await createKcadmAdmin(exec, { username: 'a', password: 'b' });
+
+    await admin.createUser('bluedots', {
+      username: 'c1',
+      attributes: { signalstack_org_id: 'org_1', roles: ['coordinator'] },
+    });
+
+    const create = calls.at(-1)!;
+    expect(create).toContain('attributes.signalstack_org_id=["org_1"]');
+    expect(create).toContain('attributes.roles=["coordinator"]');
+  });
+
   test('asks kcadm for just the id, not a success sentence', async () => {
     const calls: string[][] = [];
     const exec = async (_s: string, cmd: readonly string[]) => {

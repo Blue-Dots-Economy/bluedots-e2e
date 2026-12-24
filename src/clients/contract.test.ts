@@ -37,6 +37,43 @@ describe('signals-dpg contract', () => {
     // `voice` acting org, and J5 depends on it.
     expectTypeOf<SignalsPaths['/api/v1/admin/participant']['get']>().not.toBeNever();
   });
+
+  test('the account, item and action routes the actors call are published', () => {
+    expectTypeOf<SignalsPaths['/api/v1/accounts']['post']>().not.toBeNever();
+    expectTypeOf<SignalsPaths['/api/v1/accounts/search']['post']>().not.toBeNever();
+    expectTypeOf<SignalsPaths['/api/v1/items']['post']>().not.toBeNever();
+    expectTypeOf<SignalsPaths['/api/v1/items']['get']>().not.toBeNever();
+    expectTypeOf<SignalsPaths['/api/v1/items/{item_id}/lifecycle']['post']>().not.toBeNever();
+    expectTypeOf<SignalsPaths['/api/v1/actions']['post']>().not.toBeNever();
+    expectTypeOf<SignalsPaths['/api/v1/actions/{action_id}/status']['post']>().not.toBeNever();
+    expectTypeOf<SignalsPaths['/api/v1/actions/{action_id}']['get']>().not.toBeNever();
+  });
+
+  test('a lifecycle change names the action, with the item in the path', () => {
+    type Body =
+      SignalsPaths['/api/v1/items/{item_id}/lifecycle']['post']['requestBody'] extends infer R
+        ? R extends { content: { 'application/json': infer B } } ? B : never
+        : never;
+    expectTypeOf<Body['action']>().toEqualTypeOf<'pause' | 'unpause' | 'retire'>();
+  });
+
+  test('a created action no longer carries acting_as_user_id', () => {
+    type Body = SignalsPaths['/api/v1/actions']['post']['requestBody'] extends infer R
+      ? R extends { content: { 'application/json': infer B } } ? Extract<B, { action_type: string }> : never
+      : never;
+    expectTypeOf<'acting_as_user_id' extends keyof Body ? true : false>().toEqualTypeOf<false>();
+  });
+
+  test('the removed item and action routes are gone from the spec', () => {
+    type Removed =
+      | '/api/v1/item/create'
+      | '/api/v1/item/fetch'
+      | '/api/v1/item/lifecycle'
+      | '/api/v1/action/update-status'
+      | '/api/v1/action/fetch'
+      | '/api/v1/action/{id}/contact-details';
+    expectTypeOf<Extract<Removed, keyof SignalsPaths>>().toBeNever();
+  });
 });
 
 describe('generated clients are pinned', () => {

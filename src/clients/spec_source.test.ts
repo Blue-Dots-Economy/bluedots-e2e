@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'vitest';
-import { SPEC_SOURCES, fetchSpecs, specsWithoutOpenapi } from './spec_source.js';
+import {
+  SPEC_SOURCES,
+  fetchSpecs,
+  localSpecFiles,
+  specFileVar,
+  specsWithoutOpenapi,
+} from './spec_source.js';
 
 describe('SPEC_SOURCES', () => {
   test('covers the three services that publish a spec', () => {
@@ -49,5 +55,21 @@ describe('fetchSpecs', () => {
     await expect(fetchSpecs({ 'aggregator-dpg': 'develop' }, fetcher)).rejects.toThrow(
       /SPEC_NOT_FOUND.*aggregator-dpg/s,
     );
+  });
+});
+
+describe('localSpecFiles', () => {
+  test('reads one env var per service that publishes a spec', () => {
+    expect(
+      localSpecFiles({ SPEC_FILE_SIGNALS_DPG: '/tmp/openapi.json', SPEC_FILE_SIGNALS_SEARCH: ' ' }),
+    ).toEqual({ 'signals-dpg': '/tmp/openapi.json' });
+  });
+
+  test('is empty when nothing is overridden, so generation stays on GitHub', () => {
+    expect(localSpecFiles({})).toEqual({});
+  });
+
+  test('names the variable after the service', () => {
+    expect(specFileVar('aggregator-dpg')).toBe('SPEC_FILE_AGGREGATOR_DPG');
   });
 });

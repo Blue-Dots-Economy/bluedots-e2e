@@ -60,6 +60,12 @@ export async function createKcadmAdmin(
         '-s', `firstName=${user.firstName ?? 'Journey'}`,
         '-s', `lastName=${user.lastName ?? 'Participant'}`,
         ...(user.email ? ['-s', `email=${user.email}`] : []),
+        // kcadm reads a -s value as JSON when it parses, so an array stays
+        // multi-valued and a plain string stays a string.
+        ...Object.entries(user.attributes ?? {}).flatMap(([k, v]) => [
+          '-s',
+          `attributes.${k}=${JSON.stringify(Array.isArray(v) ? v : [v])}`,
+        ]),
         '-i',
       ]);
       return out.trim();

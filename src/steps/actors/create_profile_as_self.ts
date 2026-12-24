@@ -5,6 +5,7 @@ import { ADULT_AGE } from '../request_bodies.js';
 import { buildItemState } from '../../fixtures/item_state.js';
 import { captureBaseline } from '../../awaiters/ingest.js';
 import { captureMailBaseline } from '../../awaiters/mail.js';
+import { ownerHeaders } from './owner_session.js';
 
 type CreateResponse = { item_id?: string; item_type?: string };
 
@@ -12,13 +13,13 @@ type CreateResponse = { item_id?: string; item_type?: string };
  * The person creates their own profile, with their own credential.
  *
  * A different route through the system from createProfile, and the one most
- * participants actually take: no service key, no acting org, no
- * `created_by` -- the caller owns what they write. `POST /item/create`
- * refuses `created_by` from anyone but an admin api-key caller, so this
- * cannot accidentally become the aggregator path.
+ * participants actually take: their own browser session, no acting org, no
+ * `account_id` -- the caller owns what they write. `POST /items` takes the
+ * owner from the session alone, so this cannot accidentally become the
+ * aggregator path.
  *
  * The consent block is the point. A domain gating go-live on
- * `consent_required` answers 400 CONSENT_REQUIRED without it, and WITH it
+ * `consent_required` refuses the create without it, and WITH it
  * the create is itself the profile_creation acceptance -- the item promotes
  * straight to live rather than landing draft and waiting for a second call.
  */
@@ -29,7 +30,6 @@ export const createProfileAsSelf = (spec: { as: string }) =>
       const state = ctx.state as JourneyState;
       const target = requireContext(ctx.target, 'target');
       const probe = requireContext(ctx.probe, 'ingest probe');
-      const keys = requireContext(ctx.keys, 'participant credentials');
       const account = requireState(state, 'accounts')[spec.as];
       if (!account) {
         throw new Error(
@@ -37,6 +37,10 @@ export const createProfileAsSelf = (spec: { as: string }) =>
             `create a profile as. registerAccount records one.`,
         );
       }
+
+      // Logged in before the baselines: the login sends a code mail of its
+      // own, which is not something this create caused.
+      const owner = await ownerHeaders(ctx, account);
 
       state.baseline = await captureBaseline(probe);
       if (ctx.mail) {
@@ -50,11 +54,9 @@ export const createProfileAsSelf = (spec: { as: string }) =>
       };
       state.itemState = itemState;
 
-      const apiKey = await keys.issueFor(account.userId, `self-${spec.as}`);
-
-      const res = await ctx.http(`${ctx.endpoints.signalsApi}/api/v1/item/create`, {
+      const res = await ctx.http(`${ctx.endpoints.signalsApi}/api/v1/items`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-api-key': apiKey },
+        headers: { 'content-type': 'application/json', ...owner },
         body: JSON.stringify({
           item_network: target.network,
           item_domain: spec.as,

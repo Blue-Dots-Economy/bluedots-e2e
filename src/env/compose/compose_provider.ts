@@ -7,6 +7,7 @@ import {
   renderEnvFile,
   NOTIFICATION_KEY_ID,
   NOTIFICATION_SECRET,
+  E2E_CLIENT_SECRET,
 } from './stack_env.js';
 import { renderOverlay } from './overlay.js';
 import { assertCoversBaseServices } from './base_services.js';
@@ -17,6 +18,7 @@ import { assertSchemaReady } from '../schema_gate.js';
 import { enableDirectGrant, type KeycloakAdmin } from '../keycloak_setup.js';
 import { createKcadmAdmin } from '../kcadm.js';
 import { prepareRealm } from '../realm_prepare.js';
+import { addHarnessAccess } from '../realm_harness.js';
 
 
 export type ComposeDeps = {
@@ -26,6 +28,8 @@ export type ComposeDeps = {
     sources: readonly import('./overlay.js').BindSource[],
   ) => Promise<void>;
   digests: Record<string, string>;
+  /** Locally built images replacing a service's registry digest. */
+  localImages?: Record<string, string>;
   baseFile: string;
   runDir: string;
   /** Absolute path to the aggregator-dpg checkout (realm + themes source). */
@@ -106,10 +110,9 @@ export class ComposeProvider implements EnvironmentProvider {
 
     // Mount the real file rather than writing a copy: the container then
     // runs exactly the module the tests import, so the two cannot drift.
-    const stubDir =
-      this.deps.embedder === 'stub'
-        ? fileURLToPath(new URL('../../fixtures', import.meta.url))
-        : undefined;
+    // Always mounted: the permission stub runs on every path, and the stub
+    // embedder when chosen.
+    const stubDir = fileURLToPath(new URL('../../fixtures', import.meta.url));
 
     // Fail before boot: Docker turns a missing bind source into an empty
     // directory, which surfaces as EISDIR inside a container much later --
@@ -143,7 +146,7 @@ export class ComposeProvider implements EnvironmentProvider {
             },
           ] as const)
         : []),
-      ...(stubDir ? ([{ path: stubDir, kind: 'directory' }] as const) : []),
+      { path: stubDir, kind: 'directory' } as const,
       // A single file, mounted where NS_SEED_FILE points. Mounted as a
       // directory instead, NS would fail to read its seed file minutes in.
       { path: cataloguePath, kind: 'file' },
@@ -170,10 +173,12 @@ export class ComposeProvider implements EnvironmentProvider {
       );
       const prepared = prepareRealm(JSON.parse(raw) as Record<string, unknown>);
       realmMutations.push(...prepared.mutations);
+      const harness = addHarnessAccess(prepared.realm, { e2eClientSecret: E2E_CLIENT_SECRET });
+      realmMutations.push(...harness.mutations);
       realmDir = join(this.deps.runDir, 'realms');
       await this.deps.writeFile(
         join(realmDir, 'realm.json'),
-        JSON.stringify(prepared.realm, null, 2),
+        JSON.stringify(harness.realm, null, 2),
       );
     }
 
@@ -192,6 +197,7 @@ export class ComposeProvider implements EnvironmentProvider {
       renderOverlay({
         target: this.target,
         digests: this.deps.digests,
+        ...(this.deps.localImages ? { localImages: this.deps.localImages } : {}),
         timing: env,
         aggregatorRoot: this.deps.aggregatorRoot,
         realmDir,

@@ -4,11 +4,11 @@ import { requireContext, requireState } from '../../journey/state.js';
 /**
  * Assert what the write model says the profile's status is.
  *
- * Read from Postgres, not from /api/v1/item/fetch. That route is live-only
- * -- it answers 200 with zero items for a draft or a retired profile -- so
- * the two states this exists to distinguish are precisely the two it cannot
- * report. Both J4 and J10 failed against it for that reason, and the
- * message said "not returned at all", which was true and useless.
+ * Read from Postgres, not through the API. The old item read was live-only,
+ * so a draft and a retired profile both read as "not returned at all" --
+ * J4 and J10 failed against it for that reason. GET /api/v1/items answers
+ * only for a caller who owns or holds the profile, so it is no neutral
+ * witness either.
  *
  * Separate from the search assertions on purpose: "not in search" and "not
  * live" are different claims, and a journey checking only search would pass
