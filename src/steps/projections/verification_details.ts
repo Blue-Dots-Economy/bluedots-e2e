@@ -95,17 +95,19 @@ export const expectOwnerSeesRecheck = (spec: { as: string }) =>
     },
   });
 
-/** Assert the public search result ticks every verification detail, less any the participant changed. */
-export const expectPublicTicks = (spec: { exceptEdited?: boolean }) =>
+/** Assert the public search result ticks every verification detail, less one an earlier step took the tick from. */
+export const expectPublicTicks = (spec: { without?: 'editedField' | 'revokedField' }) =>
   step({
-    label: spec.exceptEdited
-      ? 'The public card ticks every verified detail except the one that changed'
+    label: spec.without
+      ? `The public card ticks every verified detail except the one ${spec.without === 'editedField' ? 'that changed' : 'whose tick was removed'}`
       : 'The public card ticks every verified detail',
     run: async (ctx: StepContext) => {
       const state = ctx.state as JourneyState;
-      const edited = spec.exceptEdited ? requireState(state, 'editedField') : null;
+      const left = spec.without ? requireState(state, spec.without) : null;
       const { screen } = await readVerificationScreen(ctx);
-      const expected = [...screen.required, ...screen.optional].filter((f) => f !== edited).sort();
+      const expected = [...screen.required, ...screen.optional]
+        .filter((f) => f !== left)
+        .sort((a, b) => a.localeCompare(b));
 
       const written = requireState(state, 'itemState');
       const field = await survivingField(ctx, written);
@@ -115,7 +117,7 @@ export const expectPublicTicks = (spec: { exceptEdited?: boolean }) =>
       if (!hit) {
         throw new Error(`STEP_FAILED: ${key.id} is not in ${where} search, so it has no card.`);
       }
-      const ticked = [...(hit.verified_fields ?? [])].sort();
+      const ticked = [...(hit.verified_fields ?? [])].sort((a, b) => a.localeCompare(b));
       if (ticked.join(',') === expected.join(',')) return;
       throw new Error(
         `STEP_FAILED: expected the card to tick [${expected.join(', ')}], ` +

@@ -29,7 +29,11 @@ export { expectEmailDelivered } from './projections/email_delivered.js';
 export { expectLifecycleStatus } from './projections/item_status.js';
 export { expectVerificationStatus } from './projections/verification_status.js';
 export {
-  removeRequiredTick,
+  openVerificationScreen,
+  removeTick,
+  retryLastSave,
+  saveOnStaleScreen,
+  tickAllButRemoveOneRequired,
   tickOneRequiredDetail,
   tickRemainingDetails,
 } from './actors/save_verification.js';
