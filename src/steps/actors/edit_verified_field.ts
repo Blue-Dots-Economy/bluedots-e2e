@@ -6,7 +6,7 @@ import { captureBaseline } from '../../awaiters/ingest.js';
 /** The participant changes one required verification field on their own profile. */
 export const editVerifiedField = (spec: { as: string }) =>
   step({
-    label: `The ${spec.as.replace(/_/g, ' ')} edited a field the coordinator verified`,
+    label: `The ${spec.as.replaceAll('_', ' ')} edited a field the coordinator verified`,
     run: async (ctx: StepContext) => {
       const state = ctx.state as JourneyState;
       const keys = requireContext(ctx.keys, 'participant credentials');

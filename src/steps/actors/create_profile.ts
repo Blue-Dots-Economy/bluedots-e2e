@@ -17,6 +17,19 @@ import { captureMailBaseline } from '../../awaiters/mail.js';
  * advanced" and "the dead-letter stream is unchanged" have a reference
  * point that predates the event.
  */
+function createLabel(spec: {
+  as: string;
+  withoutConsent?: boolean;
+  asParticipantOf?: string;
+  byCoordinator?: boolean;
+}): string {
+  const domain = spec.as.replaceAll('_', ' ');
+  if (spec.withoutConsent) return `Created a ${domain} profile without accepting consent`;
+  if (spec.asParticipantOf) return `Added a ${domain} profile to the same participant`;
+  if (spec.byCoordinator) return `The coordinator onboarded a ${domain} profile`;
+  return `Created a ${domain} profile`;
+}
+
 export const createProfile = (spec: {
   as: string;
   /**
@@ -44,13 +57,7 @@ export const createProfile = (spec: {
     // "Created a service_provider profile" would throw at module load and
     // take the suite with it -- on the very domain this label was written
     // for.
-    label: spec.withoutConsent
-      ? `Created a ${spec.as.replace(/_/g, ' ')} profile without accepting consent`
-      : spec.asParticipantOf
-        ? `Added a ${spec.as.replace(/_/g, ' ')} profile to the same participant`
-        : spec.byCoordinator
-          ? `The coordinator onboarded a ${spec.as.replace(/_/g, ' ')} profile`
-          : `Created a ${spec.as.replace(/_/g, ' ')} profile`,
+    label: createLabel(spec),
     run: async (ctx: StepContext) => {
       const state = ctx.state as JourneyState;
       const auth = requireContext(ctx.auth, 'authentication');

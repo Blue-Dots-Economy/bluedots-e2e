@@ -1,10 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import type { KeycloakAdmin } from '../env/keycloak_setup.js';
 import { AGGREGATOR_DB, DID_HOST, SUNBIRD_URL } from '../env/compose/stack_env.js';
 import { obtainUserToken } from './token.js';
 
 const COORDINATOR = {
   username: 'journey-coordinator',
-  password: 'journey-coordinator-pw',
   email: 'journey-coordinator@bluedots.test',
   name: 'Journey Coordinator',
   slug: 'journey-coordinator',
@@ -126,7 +126,8 @@ export async function seedCoordinator(deps: CoordinatorDeps): Promise<Coordinato
       signalstack_org_id: signalsOrgId,
     },
   });
-  await deps.admin.setPassword(deps.realm, keycloakId, COORDINATOR.password);
+  const password = randomUUID();
+  await deps.admin.setPassword(deps.realm, keycloakId, password);
 
   const did = organisationDid(orgId);
   await deps.exec('aggregator-api', [
@@ -140,7 +141,7 @@ export async function seedCoordinator(deps: CoordinatorDeps): Promise<Coordinato
   const token = () =>
     obtainUserToken(
       { baseUrl: deps.keycloak.baseUrl, realm: deps.realm, clientId: deps.keycloak.clientId, clientSecret: deps.keycloak.clientSecret },
-      { username: COORDINATOR.username, password: COORDINATOR.password },
+      { username: COORDINATOR.username, password },
       deps.http,
     );
   await token();
