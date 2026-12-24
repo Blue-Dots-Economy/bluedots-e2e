@@ -30,6 +30,8 @@ export const createProfile = (spec: {
    * one. The route calls this the insert_item path.
    */
   asParticipantOf?: string;
+  /** Onboard through the seeded coordinator's org instead of the network service org. */
+  byCoordinator?: boolean;
 }) =>
   step({
     // Named for the domain it acts as. blue_dot declares provider and
@@ -46,7 +48,9 @@ export const createProfile = (spec: {
       ? `Created a ${spec.as.replace(/_/g, ' ')} profile without accepting consent`
       : spec.asParticipantOf
         ? `Added a ${spec.as.replace(/_/g, ' ')} profile to the same participant`
-        : `Created a ${spec.as.replace(/_/g, ' ')} profile`,
+        : spec.byCoordinator
+          ? `The coordinator onboarded a ${spec.as.replace(/_/g, ' ')} profile`
+          : `Created a ${spec.as.replace(/_/g, ' ')} profile`,
     run: async (ctx: StepContext) => {
       const state = ctx.state as JourneyState;
       const auth = requireContext(ctx.auth, 'authentication');
@@ -106,7 +110,9 @@ export const createProfile = (spec: {
         headers: {
           'content-type': 'application/json',
           authorization: `Bearer ${await auth.aggregatorToken()}`,
-          'x-acting-org-id': auth.actingOrgId,
+          'x-acting-org-id': spec.byCoordinator
+            ? requireContext(auth.coordinatorOrgId, 'a seeded coordinator')
+            : auth.actingOrgId,
         },
         body: JSON.stringify(
           buildUpsertBody({

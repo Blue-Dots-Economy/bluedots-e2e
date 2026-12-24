@@ -60,6 +60,10 @@ export async function createKcadmAdmin(
         '-s', `firstName=${user.firstName ?? 'Journey'}`,
         '-s', `lastName=${user.lastName ?? 'Participant'}`,
         ...(user.email ? ['-s', `email=${user.email}`] : []),
+        ...Object.entries(user.attributes ?? {}).flatMap(([k, v]) => [
+          '-s',
+          `attributes.${k}=${JSON.stringify([v])}`,
+        ]),
         '-i',
       ]);
       return out.trim();

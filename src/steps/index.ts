@@ -19,12 +19,19 @@ export { registerAccount } from './actors/register_account.js';
 export { createProfileAsSelf } from './actors/create_profile_as_self.js';
 export { applyTo } from './actors/apply_to.js';
 export { respondToRequest } from './actors/respond_to_request.js';
+export { verifyProfile } from './actors/verify_profile.js';
+export { editVerifiedField } from './actors/edit_verified_field.js';
 export { waitUntilThisItemIndexed } from './awaiters/wait_for_indexing.js';
 export { waitUntilThisItemRemoved } from './awaiters/wait_for_removal.js';
 export { expectFoundInSearch } from './projections/search_results.js';
 export { expectNotFoundInSearch } from './projections/not_in_search.js';
 export { expectEmailDelivered } from './projections/email_delivered.js';
 export { expectLifecycleStatus } from './projections/item_status.js';
+export { expectVerificationStatus } from './projections/verification_status.js';
+export {
+  expectFoundWhenOnlyVerified,
+  expectMissingWhenOnlyVerified,
+} from './projections/verified_search.js';
 export { expectFoundInDiscover } from './projections/discover_feed.js';
 export { expectSameParticipant } from './projections/participant_identity.js';
 export { expectAlreadyRegistered } from './projections/known_identity.js';

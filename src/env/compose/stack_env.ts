@@ -16,6 +16,9 @@ const TEST_SECRETS = {
   INSTANCE_SHARED_SECRET: 'journey-instance-shared-secret-32ch',
   KC_BOOTSTRAP_ADMIN_USERNAME: 'admin',
   KC_BOOTSTRAP_ADMIN_PASSWORD: 'admin',
+  VERIFICATION_HASH_KEY: Buffer.alloc(32, 9).toString('base64'),
+  VAULT_DEV_ROOT_TOKEN: 'journey-vault-root-token',
+  APPROVAL_TOKEN_SECRET: 'journey-approval-token-secret-32-chars',
 } as const;
 
 /**
@@ -67,6 +70,14 @@ export const NOTIFICATION_SECRET = 'journey-notification-secret';
  */
 export const PUBLIC_UI_URL = 'http://localhost:5173';
 export const PUBLIC_API_URL = 'http://localhost:2742';
+
+/** The host every organisation's did:web DID names; Sunbird RC serves it as WEB_DID_BASE_URL. */
+export const DID_HOST = 'localhost:3332';
+export const SUNBIRD_URL = 'http://sunbird-identity:3332';
+export const AGGREGATOR_PORT = 4000;
+/** The databases aggregator-api and Sunbird RC each migrate on their own. */
+export const AGGREGATOR_DB = 'aggregator';
+export const IDENTITY_DB = 'identity';
 
 /** The realm every service in the stack shares. */
 export const KEYCLOAK_REALM = 'bluedots';
@@ -152,6 +163,9 @@ export function buildStackEnv(target: ResolvedTarget): Record<string, string> {
     // item_search's DDL belongs to signals-dpg and is applied by the
     // bootstrap one-shot. envBool accepts only true|false|1|0.
     RUN_MIGRATIONS: 'false',
+
+    VERIFICATION_DID_HOST: DID_HOST,
+    VERIFICATION_DID_FETCH_BASE_URL: SUNBIRD_URL,
   };
 }
 

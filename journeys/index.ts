@@ -24,6 +24,7 @@ import { aPersonSignsThemselvesUp } from './signup/a_person_signs_themselves_up.
 import { aPersonCreatesTheirOwnProfile } from './onboarding/a_person_creates_their_own_profile.js';
 import { aRequestHidesContactDetailsUntilAccepted } from './connections/a_request_hides_contact_details_until_accepted.js';
 import { anAcceptedRequestRevealsContactDetails } from './connections/an_accepted_request_reveals_contact_details.js';
+import { verifiedProfileIsFindable } from './verification/verified_profile_is_findable.js';
 
 /**
  * Every journey the suite knows about.
@@ -50,6 +51,7 @@ export const ALL_JOURNEYS: readonly RunnableJourney[] = [
   participantIsNotDuplicated,
   aPersonSignsThemselvesUp,
   aPersonCreatesTheirOwnProfile,
+  verifiedProfileIsFindable,
   // consent-and-data-disclosure
   profileWithoutConsentStaysHidden,
   onePersonTwoDomains,

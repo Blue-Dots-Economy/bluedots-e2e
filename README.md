@@ -4,8 +4,8 @@ Cross-service functional verification for a Blue Dots release candidate.
 
 One journey is a short business sentence — *"a new profile becomes findable
 in search"* — executed against the exact images a release tag published.
-The suite boots a real stack (signals-dpg, signals-search, Keycloak,
-Postgres, Redis), performs the journey through the services' own APIs, and
+The suite boots a real stack (signals-dpg, signals-search, aggregator-dpg,
+notification-service, Sunbird RC identity, Keycloak, Postgres, Redis), performs the journey through the services' own APIs, and
 writes a report naming what it verified and at which digest.
 
 ## What it verifies, and what it does not
@@ -76,6 +76,16 @@ prints `apikey: (none)` for it. Tokens last five minutes, so steps ask for a
 current one per request (`createServiceTokenSource`). signals-search accepts
 only `x-api-key`, so search calls use the `raya-voice-bot` key the seed
 prints.
+
+Profile verification runs through aggregator-api the way a coordinator's Verify
+click does. Where the target serves a `seeker` domain, the harness stages a
+`config.json` beside network.json that turns verification on for it, with the
+seeker schema's required fields as the fields to check. It then seeds one
+coordinator: an active organisation and coordinator row in aggregator-dpg's own
+database, the coordinator's Signals org, a Keycloak login on `aggregator-portal`,
+and the organisation's DID in Sunbird RC. A verification journey onboards its
+profile through that coordinator's org, because Signals accepts a signed record
+only from the organisation that onboarded the profile.
 
 Two guards run before the stack boots, both for ways the overlay has
 actually gone wrong. `assertCoversBaseServices` catches a service the base
