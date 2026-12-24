@@ -95,11 +95,13 @@ export const expectOwnerSeesRecheck = (spec: { as: string }) =>
     },
   });
 
+const LEFT_OUT = { editedField: 'that changed', revokedField: 'whose tick was removed' } as const;
+
 /** Assert the public search result ticks every verification detail, less one an earlier step took the tick from. */
 export const expectPublicTicks = (spec: { without?: 'editedField' | 'revokedField' }) =>
   step({
     label: spec.without
-      ? `The public card ticks every verified detail except the one ${spec.without === 'editedField' ? 'that changed' : 'whose tick was removed'}`
+      ? `The public card ticks every verified detail except the one ${LEFT_OUT[spec.without]}`
       : 'The public card ticks every verified detail',
     run: async (ctx: StepContext) => {
       const state = ctx.state as JourneyState;
