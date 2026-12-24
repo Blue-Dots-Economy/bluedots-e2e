@@ -95,7 +95,7 @@ export const expectOwnerSeesRecheck = (spec: { as: string }) =>
     },
   });
 
-/** Assert the public search result ticks exactly the verified details, less any the participant changed. */
+/** Assert the public search result ticks every verification detail, less any the participant changed. */
 export const expectPublicTicks = (spec: { exceptEdited?: boolean }) =>
   step({
     label: spec.exceptEdited
@@ -103,9 +103,9 @@ export const expectPublicTicks = (spec: { exceptEdited?: boolean }) =>
       : 'The public card ticks every verified detail',
     run: async (ctx: StepContext) => {
       const state = ctx.state as JourneyState;
-      const required = requireState(state, 'verificationFields');
       const edited = spec.exceptEdited ? requireState(state, 'editedField') : null;
-      const expected = required.filter((f) => f !== edited).sort();
+      const { screen } = await readVerificationScreen(ctx);
+      const expected = [...screen.required, ...screen.optional].filter((f) => f !== edited).sort();
 
       const written = requireState(state, 'itemState');
       const field = await survivingField(ctx, written);

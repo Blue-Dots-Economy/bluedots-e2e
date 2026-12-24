@@ -397,32 +397,42 @@ describe('what the participant sees', () => {
 describe('ticks on the public card', () => {
   const cardCtx = (verifiedFields: string[]) =>
     ctx(
-      () =>
-        json({
-          message: {
-            items: [
-              {
-                item_id: 'itm_1',
-                item_state: { headline: 'journey-headline-s1' },
-                verified_fields: verifiedFields,
+      ({ url }) =>
+        url.endsWith('/verification')
+          ? json({ ...v2Screen({}), optional: ['headline'] }, { etag: '"e1"' })
+          : json({
+              message: {
+                items: [
+                  {
+                    item_id: 'itm_1',
+                    item_state: { headline: 'journey-headline-s1' },
+                    verified_fields: verifiedFields,
+                  },
+                ],
               },
-            ],
-          },
-        }),
-      { verificationFields: ['name', 'phone'], editedField: 'name' },
+            }),
+      { editedField: 'name' },
     );
 
-  test('passes when every verified detail is ticked', async () => {
-    const { context } = cardCtx(['phone', 'name']);
+  test('passes when every verification detail is ticked, contact and public', async () => {
+    const { context } = cardCtx(['phone', 'headline', 'name']);
 
     await expect(expectPublicTicks({}).run(context)).resolves.toBeUndefined();
   });
 
-  test('fails when the changed detail is still ticked', async () => {
+  test('fails when the public optional detail has no tick', async () => {
     const { context } = cardCtx(['name', 'phone']);
 
+    await expect(expectPublicTicks({}).run(context)).rejects.toThrow(
+      /tick \[headline, name, phone\], search returned \[name, phone\]/,
+    );
+  });
+
+  test('fails when the changed detail is still ticked', async () => {
+    const { context } = cardCtx(['headline', 'name', 'phone']);
+
     await expect(expectPublicTicks({ exceptEdited: true }).run(context)).rejects.toThrow(
-      /tick \[phone\], search returned \[name, phone\]/,
+      /tick \[headline, phone\], search returned \[headline, name, phone\]/,
     );
   });
 
