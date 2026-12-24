@@ -32,14 +32,21 @@ export const editVerifiedField = (spec: { as: string }) =>
 
       state.baseline = await captureBaseline(probe);
       const apiKey = await keys.issueFor(profile.userId, `actor-${spec.as}`);
-      const res = await ctx.http(
-        `${ctx.endpoints.signalsApi}/api/v1/item/${encodeURIComponent(profile.key.id)}`,
-        {
-          method: 'PATCH',
-          headers: { 'content-type': 'application/json', 'x-api-key': apiKey },
-          body: JSON.stringify({ item_state: { [field]: value } }),
+      const url = `${ctx.endpoints.signalsApi}/api/v1/items/${encodeURIComponent(profile.key.id)}`;
+      const read = await ctx.http(url, { headers: { 'x-api-key': apiKey } });
+      const etag = read.headers.get('etag');
+      if (!read.ok || !etag) {
+        throw new Error(`STEP_FAILED: own profile read ${read.status}, ETag ${etag} ${await read.text()}`);
+      }
+      const res = await ctx.http(url, {
+        method: 'PATCH',
+        headers: {
+          'content-type': 'application/merge-patch+json',
+          'if-match': etag,
+          'x-api-key': apiKey,
         },
-      );
+        body: JSON.stringify({ item_state: { [field]: value } }),
+      });
       if (!res.ok) {
         throw new Error(`STEP_FAILED: edit ${res.status} ${await res.text()}`);
       }

@@ -136,16 +136,30 @@ describe('expectVerificationStatus', () => {
 });
 
 describe('editVerifiedField', () => {
-  test('changes a required verification field as the participant', async () => {
+  test('stops when its own profile read carries no ETag', async () => {
     const { context, calls } = ctx(() => json({}), { verificationFields: ['name', 'phone'] });
+
+    await expect(editVerifiedField({ as: 'seeker' }).run(context)).rejects.toThrow(/ETag null/);
+    expect(calls.some((c) => c.init?.method === 'PATCH')).toBe(false);
+  });
+
+  test('changes a required verification field as the participant', async () => {
+    const { context, calls } = ctx(() => json({}, { etag: '"v3"' }), {
+      verificationFields: ['name', 'phone'],
+    });
 
     await editVerifiedField({ as: 'seeker' }).run(context);
 
-    const [call] = calls;
-    expect(call?.url).toBe('http://signals/api/v1/item/itm_1');
-    expect(call?.init?.method).toBe('PATCH');
-    expect((call?.init?.headers as Record<string, string>)['x-api-key']).toBe('sk_participant');
-    expect(JSON.parse(String(call?.init?.body))).toEqual({ item_state: { name: 'journey-name-s1-edited' } });
+    const [read, patch] = calls;
+    expect(read?.url).toBe('http://signals/api/v1/items/itm_1');
+    expect(patch?.url).toBe('http://signals/api/v1/items/itm_1');
+    expect(patch?.init?.method).toBe('PATCH');
+    expect(patch?.init?.headers).toEqual({
+      'content-type': 'application/merge-patch+json',
+      'if-match': '"v3"',
+      'x-api-key': 'sk_participant',
+    });
+    expect(JSON.parse(String(patch?.init?.body))).toEqual({ item_state: { name: 'journey-name-s1-edited' } });
     expect((context.state.itemState as Record<string, unknown>).name).toBe('journey-name-s1-edited');
   });
 });
