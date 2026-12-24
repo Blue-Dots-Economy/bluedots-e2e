@@ -7,7 +7,7 @@ const target = (domains: { id: string; required?: string[] }[]) =>
     id: 'blue_dot',
     domains: domains.map((d) => ({
       id: d.id,
-      item_schemas: { 'profile_1.0': { required: d.required, properties: { name: { type: 'string' } } } },
+      item_schemas: { 'profile_1.0': { required: d.required, properties: { name: { type: 'string' }, phone: { type: 'string' } } } },
     })),
   });
 
@@ -17,6 +17,32 @@ describe('buildFeatureConfig', () => {
       domains: {
         seeker: { verification: { enabled: true, fields: { required: ['name', 'phone'], optional: [] } } },
       },
+    });
+  });
+
+  test('adds the public field the fixture fills when the required ones are contact fields', () => {
+    const config = buildFeatureConfig(
+      buildTargetSchemas({
+        id: 'blue_dot',
+        domains: [
+          {
+            id: 'seeker',
+            item_schemas: {
+              'profile_1.0': {
+                required: ['name'],
+                properties: {
+                  name: { type: 'string' },
+                  workExperience: { type: 'string', vectorize: true },
+                },
+              },
+            },
+          },
+        ],
+      }),
+    );
+    expect(config?.domains.seeker?.verification.fields).toEqual({
+      required: ['name'],
+      optional: ['workExperience'],
     });
   });
 

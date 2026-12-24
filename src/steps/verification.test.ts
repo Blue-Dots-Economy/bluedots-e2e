@@ -10,6 +10,21 @@ import {
   expectMissingWhenOnlyVerified,
 } from './projections/verified_search.js';
 import { buildTargetSchemas } from '../targets/target_schemas.js';
+import {
+  openVerificationScreen,
+  removeTick,
+  retryLastSave,
+  saveOnStaleScreen,
+  tickAllButRemoveOneRequired,
+  tickOneRequiredDetail,
+  tickRemainingDetails,
+} from './actors/save_verification.js';
+import {
+  expectDetailState,
+  expectOwnerSeesRecheck,
+  expectPublicTicks,
+  expectRequiredVerifiedCount,
+} from './projections/verification_details.js';
 
 const KEY = { network: 'blue_dot', domain: 'seeker', type: 'profile_1.0', id: 'itm_1' };
 const ITEM_STATE = { name: 'journey-name-s1', phone: '+919000000000', headline: 'journey-headline-s1' };
@@ -221,5 +236,348 @@ describe('searching for verified profiles only', () => {
     const { context } = searchCtx({ plain: true, verifiedOnly: false });
 
     await expect(expectFoundWhenOnlyVerified().run(context)).rejects.toThrow(/left it out/);
+  });
+});
+
+type Fields = Record<string, { state: string; required: boolean }>;
+
+const v2Screen = (fields: Fields, extra: Record<string, unknown> = {}) => ({
+  status: 'pending',
+  required: ['name', 'phone'],
+  optional: ['email'],
+  missing_required: [],
+  review_version: null,
+  fields,
+  ...extra,
+});
+
+type Answer = { status: number; body: unknown };
+
+function saveCtx(fields: Fields, answer: Answer | ((call: Call) => Answer), state = {}) {
+  return ctx((call) => {
+    if (call.url.endsWith('/verification')) return json(v2Screen(fields), { etag: '"e1"' });
+    const a = typeof answer === 'function' ? answer(call) : answer;
+    return new Response(JSON.stringify(a.body), { status: a.status });
+  }, state);
+}
+
+const ok = (status: string, signed: boolean, verified: string[]): Answer => ({
+  status: 200,
+  body: { status, signed, verified_fields: verified },
+});
+
+const sent = (calls: Call[]) => {
+  const verify = calls.filter((c) => c.url.endsWith('/verify'));
+  const last = verify[verify.length - 1];
+  return {
+    body: JSON.parse(String(last?.init?.body)) as { verify: string[]; revoke: string[] },
+    headers: last?.init?.headers as Record<string, string>,
+  };
+};
+
+const NEW = {
+  name: { state: 'not_checked', required: true },
+  phone: { state: 'not_checked', required: true },
+};
+
+describe('verifying detail by detail', () => {
+  test('ticks one required detail with If-Match and an Idempotency-Key', async () => {
+    const { context, calls } = saveCtx(NEW, ok('pending', false, ['name']));
+
+    await tickOneRequiredDetail().run(context);
+
+    const { body, headers } = sent(calls);
+    expect(body).toEqual({ verify: ['name'], revoke: [] });
+    expect(headers['if-match']).toBe('"e1"');
+    expect(headers['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  test('fails when a part-way save signs', async () => {
+    const { context } = saveCtx(NEW, ok('pending', true, ['name']));
+
+    await expect(tickOneRequiredDetail().run(context)).rejects.toThrow(
+      /pending and not signed, it answered status pending, signed true/,
+    );
+  });
+
+  test('ticks every detail left to check, never a verified or empty one, and expects a signature', async () => {
+    const { context, calls } = saveCtx(
+      {
+        name: { state: 'verified', required: true },
+        phone: { state: 'check_again', required: true },
+        email: { state: 'not_checked', required: false },
+        city: { state: 'not_added', required: false },
+      },
+      ok('verified', true, ['email', 'name', 'phone']),
+    );
+
+    await tickRemainingDetails({ because: 'to finish' }).run(context);
+
+    expect(sent(calls).body).toEqual({ verify: ['phone', 'email'], revoke: [] });
+  });
+
+  test('fails when finishing the check does not sign', async () => {
+    const { context } = saveCtx(
+      { name: { state: 'verified', required: true }, phone: { state: 'not_checked', required: true } },
+      ok('verified', false, ['name', 'phone']),
+    );
+
+    await expect(tickRemainingDetails({ because: 'x' }).run(context)).rejects.toThrow(/signed false/);
+  });
+
+  test('fails when the save reports the wrong verified details', async () => {
+    const { context } = saveCtx(NEW, ok('pending', false, ['phone']));
+
+    await expect(tickOneRequiredDetail().run(context)).rejects.toThrow(
+      /should be \[name\], the save answered \[phone\]/,
+    );
+  });
+
+  test('removing an optional tick keeps the profile verified and signed again', async () => {
+    const { context, calls } = saveCtx(
+      {
+        name: { state: 'verified', required: true },
+        email: { state: 'verified', required: false },
+      },
+      ok('verified', true, ['name']),
+    );
+
+    await removeTick({ required: false }).run(context);
+
+    expect(sent(calls).body).toEqual({ verify: [], revoke: ['email'] });
+    expect(context.state.revokedField).toBe('email');
+  });
+
+  test('removing a required tick leaves it pending and unsigned', async () => {
+    const { context, calls } = saveCtx(
+      {
+        name: { state: 'verified', required: true },
+        email: { state: 'verified', required: false },
+      },
+      ok('pending', false, ['email']),
+    );
+
+    await removeTick({ required: true }).run(context);
+
+    expect(sent(calls).body).toEqual({ verify: [], revoke: ['name'] });
+  });
+
+  test('ticks two and removes a required one in a single save', async () => {
+    const { context, calls } = saveCtx(
+      {
+        name: { state: 'not_checked', required: true },
+        phone: { state: 'verified', required: true },
+        email: { state: 'not_checked', required: false },
+      },
+      ok('pending', false, ['email', 'name']),
+    );
+
+    await tickAllButRemoveOneRequired().run(context);
+
+    expect(sent(calls).body).toEqual({ verify: ['name', 'email'], revoke: ['phone'] });
+  });
+
+  test('fails against a screen with no per-detail states', async () => {
+    const { context, calls } = ctx(() => json(screen('pending'), { etag: '"e1"' }));
+
+    await expect(tickOneRequiredDetail().run(context)).rejects.toThrow(/no per-detail states/);
+    expect(calls.some((c) => c.url.endsWith('/verify'))).toBe(false);
+  });
+
+  test('fails when nothing is left to tick', async () => {
+    const { context } = saveCtx({ name: { state: 'verified', required: true } }, ok('verified', true, []));
+
+    await expect(tickOneRequiredDetail().run(context)).rejects.toThrow(/nothing for this save/);
+  });
+});
+
+describe('retrying and stale saves', () => {
+  const LAST = {
+    etag: '"e0"',
+    idempotencyKey: 'key-1',
+    body: '{"verify":["phone"],"revoke":[]}',
+    response: '{"status":"verified","signed":true,"verified_fields":["name","phone"]}',
+  };
+
+  test('replays with the same key and body, then is refused with another body', async () => {
+    const { context, calls } = saveCtx(
+      {},
+      ({ init }) =>
+        String(init?.body) === LAST.body
+          ? { status: 200, body: JSON.parse(LAST.response) }
+          : { status: 422, body: { code: 'idempotency_key_reused' } },
+      { lastSave: LAST },
+    );
+
+    await retryLastSave().run(context);
+
+    const saves = calls.filter((c) => c.url.endsWith('/verify'));
+    expect(saves.map((c) => (c.init?.headers as Record<string, string>)['idempotency-key'])).toEqual([
+      'key-1',
+      'key-1',
+    ]);
+  });
+
+  test('fails when the retry is applied again', async () => {
+    const { context } = saveCtx(
+      {},
+      { status: 200, body: { status: 'verified', signed: true, verified_fields: ['phone'] } },
+      { lastSave: LAST },
+    );
+
+    await expect(retryLastSave().run(context)).rejects.toThrow(/should return the first response/);
+  });
+
+  test('fails when another body under the same key is accepted', async () => {
+    const { context } = saveCtx({}, { status: 200, body: JSON.parse(LAST.response) }, { lastSave: LAST });
+
+    await expect(retryLastSave().run(context)).rejects.toThrow(/refused with 422/);
+  });
+
+  test('saves with the ETag of the screen opened before the edit and expects 412', async () => {
+    const { context, calls } = saveCtx({}, { status: 412, body: { code: 'precondition_failed' } }, {
+      editedField: 'name',
+    });
+
+    await openVerificationScreen().run(context);
+    await saveOnStaleScreen().run(context);
+
+    expect(sent(calls).headers['if-match']).toBe('"e1"');
+    expect(sent(calls).body).toEqual({ verify: ['name'], revoke: [] });
+  });
+
+  test('fails when a stale save is accepted', async () => {
+    const { context } = saveCtx({}, ok('pending', false, []), {
+      editedField: 'name',
+      openScreenEtag: '"e0"',
+    });
+
+    await expect(saveOnStaleScreen().run(context)).rejects.toThrow(/should answer 412, it answered 200/);
+  });
+});
+
+describe('what the coordinator sees per detail', () => {
+  const screenCtx = (fields: Fields, extra: Record<string, unknown>, state = {}) =>
+    ctx(() => json(v2Screen(fields, extra), { etag: '"e1"' }), state);
+
+  test('fails when the count is not part-way', async () => {
+    const { context } = screenCtx({}, { required_verified: 2, required_total: 2 });
+
+    await expect(expectRequiredVerifiedCount({ verified: 1 }).run(context)).rejects.toThrow(
+      /"1 of 2 verified", the screen says "2 of 2"/,
+    );
+  });
+
+  test('passes on the part-way count', async () => {
+    const { context } = screenCtx({}, { required_verified: 1, required_total: 2 });
+
+    await expect(expectRequiredVerifiedCount({ verified: 1 }).run(context)).resolves.toBeUndefined();
+  });
+
+  test('fails when a changed detail is not in Needs Review', async () => {
+    const { context } = screenCtx(
+      { name: { state: 'check_again', required: true } },
+      { needs_review: false },
+      { editedField: 'name' },
+    );
+
+    await expect(
+      expectDetailState({ detail: 'editedField', is: 'check_again', because: 'it changed' }).run(
+        context,
+      ),
+    ).rejects.toThrow(/not marked as needing review/);
+  });
+
+  test('fails when a removed tick still shows Verified', async () => {
+    const { context } = screenCtx(
+      { name: { state: 'verified', required: true } },
+      {},
+      { revokedField: 'name' },
+    );
+
+    await expect(
+      expectDetailState({ detail: 'revokedField', is: 'not_checked', because: 'removed' }).run(
+        context,
+      ),
+    ).rejects.toThrow(/shows verified/);
+  });
+});
+
+describe('what the participant sees', () => {
+  const ownerCtx = (verification: Record<string, unknown>) =>
+    ctx(() => json({ item_id: 'itm_1', verification }), { editedField: 'name' });
+
+  test('reads its own profile with the verification block', async () => {
+    const { context, calls } = ownerCtx({ status: 'pending', pending_recheck: ['name'] });
+
+    await expectOwnerSeesRecheck({ as: 'seeker' }).run(context);
+
+    expect(calls[0]?.url).toBe('http://signals/api/v1/items/itm_1?include=verification');
+    expect((calls[0]?.init?.headers as Record<string, string>)['x-api-key']).toBe('sk_participant');
+  });
+
+  test('fails when the changed detail is not waiting for a check', async () => {
+    const { context } = ownerCtx({ status: 'pending', pending_recheck: [] });
+
+    await expect(expectOwnerSeesRecheck({ as: 'seeker' }).run(context)).rejects.toThrow(
+      /lists \[\] as waiting/,
+    );
+  });
+
+  test('fails when the profile still reads as verified', async () => {
+    const { context } = ownerCtx({ status: 'verified', pending_recheck: ['name'] });
+
+    await expect(expectOwnerSeesRecheck({ as: 'seeker' }).run(context)).rejects.toThrow(
+      /reads as verified/,
+    );
+  });
+});
+
+describe('ticks on the public card', () => {
+  const cardCtx = (verifiedFields: string[]) =>
+    ctx(
+      ({ url }) =>
+        url.endsWith('/verification')
+          ? json({ ...v2Screen({}), optional: ['headline'] }, { etag: '"e1"' })
+          : json({
+              message: {
+                items: [
+                  {
+                    item_id: 'itm_1',
+                    item_state: { headline: 'journey-headline-s1' },
+                    verified_fields: verifiedFields,
+                  },
+                ],
+              },
+            }),
+      { editedField: 'name' },
+    );
+
+  test('passes when every verification detail is ticked, contact and public', async () => {
+    const { context } = cardCtx(['phone', 'headline', 'name']);
+
+    await expect(expectPublicTicks({}).run(context)).resolves.toBeUndefined();
+  });
+
+  test('fails when the public optional detail has no tick', async () => {
+    const { context } = cardCtx(['name', 'phone']);
+
+    await expect(expectPublicTicks({}).run(context)).rejects.toThrow(
+      /tick \[headline, name, phone\], search returned \[name, phone\]/,
+    );
+  });
+
+  test('fails when the changed detail is still ticked', async () => {
+    const { context } = cardCtx(['headline', 'name', 'phone']);
+
+    await expect(expectPublicTicks({ without: 'editedField' }).run(context)).rejects.toThrow(
+      /tick \[headline, phone\], search returned \[headline, name, phone\]/,
+    );
+  });
+
+  test('fails when search sends no ticks', async () => {
+    const { context } = cardCtx([]);
+
+    await expect(expectPublicTicks({}).run(context)).rejects.toThrow(/returned \[\]/);
   });
 });

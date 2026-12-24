@@ -2,12 +2,18 @@ import { step, type StepContext } from '../../journey/define_journey.js';
 import { requireContext, requireState } from '../../journey/state.js';
 import type { JourneyState } from '../../journey/state.js';
 
+export type DetailState = 'verified' | 'check_again' | 'not_checked' | 'not_added';
+
 export type VerificationScreen = {
   status: 'pending' | 'verified';
   required: string[];
   optional: string[];
   missing_required: string[];
   review_version: string | null;
+  fields?: Record<string, { state: DetailState; required: boolean }>;
+  needs_review?: boolean;
+  required_verified?: number;
+  required_total?: number;
 };
 
 /**

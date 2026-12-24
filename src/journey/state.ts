@@ -41,6 +41,14 @@ export type JourneyState = {
   /** The reference a support submission was answered with. */
   supportReference?: string;
   verificationFields?: string[];
+  /** The required detail whose tick the coordinator removed. */
+  revokedField?: string;
+  /** The verified detail the participant changed. */
+  editedField?: string;
+  /** The coordinator's last verify save, as sent and as answered. */
+  lastSave?: { etag: string; idempotencyKey: string; body: string; response: string };
+  /** The ETag of a verification screen the coordinator left open. */
+  openScreenEtag?: string;
   /**
    * Mailpit as it stood before the triggering step.
    *
@@ -64,6 +72,10 @@ const PROVIDED_BY: Record<keyof JourneyState, string> = {
   signedUp: 'signUp',
   supportReference: 'submitSupportRequest',
   verificationFields: 'verifyProfile',
+  revokedField: 'removeTick',
+  editedField: 'editVerifiedField',
+  lastSave: 'a verify save',
+  openScreenEtag: 'openVerificationScreen',
   mailBaseline: 'the step that triggers the email',
   seed: 'the run',
 };
