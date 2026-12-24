@@ -19,7 +19,7 @@ const MAX_BODY = 4000;
  * report is a CI artifact, and one recorder that forgot to redact should not
  * be able to put a live key on a page.
  */
-export const SECRET_HEADERS = ['x-api-key', 'authorization', 'cookie', 'set-cookie'];
+export const SECRET_HEADERS = ['x-api-key', 'authorization', 'cookie', 'set-cookie', 'x-guardian-otp'];
 
 function redact(headers: Record<string, string>): Record<string, string> {
   const out: Record<string, string> = {};

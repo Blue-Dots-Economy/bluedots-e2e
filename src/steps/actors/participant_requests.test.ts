@@ -1,8 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { signUp } from './sign_up.js';
 import { logIn } from './log_in.js';
-import { recordAge } from './record_age.js';
-import { askForAWardProfileCode, WARD_AGE } from './ask_for_a_ward_profile_code.js';
 import { submitSupportRequest } from './submit_support_request.js';
 import type { StepContext } from '../../journey/define_journey.js';
 import type { MailMessage, MailProbe } from '../../awaiters/mail.js';
@@ -84,8 +82,6 @@ describe('labels', () => {
   test('every new step reads as prose', () => {
     for (const s of [
       logIn(),
-      recordAge({ age: 15 }),
-      askForAWardProfileCode({ domain: 'seeker' }),
       submitSupportRequest({ type: 'support_request', details: 'Cannot see my profile' }),
     ]) {
       expect(checkLabel(s.label), s.label).toEqual({ ok: true });
@@ -172,62 +168,6 @@ describe('logIn', () => {
     expect(sent.find((s) => s.method === 'POST' && String(s.body).startsWith('otp='))!.body).toBe(
       'otp=123456',
     );
-  });
-});
-
-describe('recordAge', () => {
-  test('records the age as the signed-up person', async () => {
-    const { http, sent } = server({ '/api/v1/consent/u18/dob': () => json({ isMinor: true }) });
-
-    await recordAge({ age: 15 }).run(ctx(http, signedUp()));
-
-    expect(sent[0]!.headers['x-api-key']).toBe('key-for-usr_self');
-    expect(sent[0]!.body).toEqual({ network: 'blue_dot', age: 15 });
-  });
-
-  test('fails when a minor age is not read as a minor', async () => {
-    const { http } = server({ '/api/v1/consent/u18/dob': () => json({ isMinor: false }) });
-
-    await expect(recordAge({ age: 15 }).run(ctx(http, signedUp()))).rejects.toThrow(/minor/);
-  });
-
-  test('needs the person to have logged in once', async () => {
-    const { http } = server({});
-    const state = { signedUp: { email: 'a@b.test', domain: 'seeker' } };
-
-    await expect(recordAge({ age: 15 }).run(ctx(http, state))).rejects.toThrow(/logged in/);
-  });
-});
-
-describe('askForAWardProfileCode', () => {
-  const route = '/api/v1/consent/u18/profile-consent/precreate/issue';
-
-  test("asks, as the guardian, for a code to create a minor ward's profile", async () => {
-    const { http, sent } = server({ [route]: () => json({ otpSent: true, sent_to: 'j***' }) });
-    const state: Record<string, unknown> = signedUp();
-
-    await askForAWardProfileCode({ domain: 'seeker' }).run(ctx(http, state));
-
-    expect(sent[0]!.headers['x-api-key']).toBe('key-for-usr_self');
-    expect(sent[0]!.body).toEqual({
-      network: 'blue_dot',
-      item_domain: 'seeker',
-      subject_birth_year: new Date().getUTCFullYear() - WARD_AGE,
-    });
-    expect(WARD_AGE).toBeLessThan(18);
-    expect(state.mailBaseline).toBeDefined();
-  });
-
-  test('fails when no code was sent', async () => {
-    const { http } = server({ [route]: () => json({ otpSent: false }) });
-
-    await expect(askForAWardProfileCode({ domain: 'seeker' }).run(ctx(http, signedUp()))).rejects.toThrow(/no code/);
-  });
-
-  test('fails with the answer when the code is refused', async () => {
-    const { http } = server({ [route]: () => json({ error: 'NOT_GATED' }, 409) });
-
-    await expect(askForAWardProfileCode({ domain: 'seeker' }).run(ctx(http, signedUp()))).rejects.toThrow(/409/);
   });
 });
 

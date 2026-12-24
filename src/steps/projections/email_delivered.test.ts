@@ -99,6 +99,7 @@ describe('expectEmailDelivered', () => {
   test('reads values the journey recorded', async () => {
     const state = { ...baseState(), supportReference: 'SUP-1' };
     const asked: (string | undefined)[] = [];
+
     await expectEmailDelivered({
       to: { address: 'support@bluedots.test' },
       about: 'a support request',

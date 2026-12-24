@@ -40,6 +40,10 @@ workspace/
 Point elsewhere with `SIGNALS_DPG_PATH`, `AGGREGATOR_DPG_PATH` and
 `BLUEDOTS_SCHEMAS_PATH`. Docker must be running.
 
+`AGGREGATOR_DPG_PATH` must point at an aggregator-dpg `feature` (or newer) checkout:
+older realms have no `notification-service` client, so the guardian-code journeys
+cannot send mail.
+
 ```bash
 pnpm install
 pnpm test            # unit tests, no containers, seconds
@@ -91,12 +95,17 @@ steps ask for a current one per request (`createServiceTokenSource`).
 signals-search accepts only `x-api-key`, so search calls use the
 `raya-voice-bot` key the seed prints.
 
-A person acting for themselves on the owner routes (`/items`, `/actions`)
-logs in with a code sent by email, through the same forms a browser sees,
-and sends the session cookie with its CSRF token
-(`steps/actors/owner_session.ts`). On those routes an `x-api-key` is a
-service credential, so a participant's api key no longer stands in for
-them; it still does on the consent, guardian and support routes.
+A person acting for themselves on the owner routes (`/items`, `/actions`,
+`/consent-records`, `/guardian-sign-offs`) logs in with a code sent by
+email, through the same forms a browser sees, and sends the session cookie
+with its CSRF token (`steps/actors/owner_session.ts`). On those routes an
+`x-api-key` is a service credential, so a participant's api key no longer
+stands in for them; it still does on the support route.
+
+Consent steps never hardcode a document version. They send one no target
+uses, expect `409 consent_version_stale`, and send the `current_version`
+that answer names (`steps/actors/consent_version.ts`), so a bump in a
+target's `consent.json` needs no change here.
 
 Two guards run before the stack boots, both for ways the overlay has
 actually gone wrong. `assertCoversBaseServices` catches a service the base
