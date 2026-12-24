@@ -512,7 +512,7 @@ describe('what the participant sees', () => {
 
     await expectOwnerSeesRecheck({ as: 'seeker' }).run(context);
 
-    expect(calls[0]?.url).toBe('http://signals/api/v1/item/itm_1?include=verification');
+    expect(calls[0]?.url).toBe('http://signals/api/v1/items/itm_1?include=verification');
     expect((calls[0]?.init?.headers as Record<string, string>)['x-api-key']).toBe('sk_participant');
   });
 

@@ -70,7 +70,7 @@ export const expectOwnerSeesRecheck = (spec: { as: string }) =>
       }
       const apiKey = await keys.issueFor(profile.userId, `actor-${spec.as}`);
       const res = await ctx.http(
-        `${ctx.endpoints.signalsApi}/api/v1/item/${encodeURIComponent(profile.key.id)}?include=verification`,
+        `${ctx.endpoints.signalsApi}/api/v1/items/${encodeURIComponent(profile.key.id)}?include=verification`,
         { headers: { 'x-api-key': apiKey } },
       );
       if (!res.ok) {
