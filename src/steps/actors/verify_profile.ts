@@ -7,6 +7,7 @@ export type VerificationScreen = {
   required: string[];
   optional: string[];
   missing_required: string[];
+  review_version: string | null;
 };
 
 /**
@@ -49,8 +50,8 @@ export const verifyProfile = () =>
             `${screen.missing_required.join(', ')}, so it cannot be verified.`,
         );
       }
-      if (!etag) {
-        throw new Error('STEP_FAILED: the verification screen sent no ETag to verify against.');
+      if (!etag && !screen.review_version) {
+        throw new Error('STEP_FAILED: the verification screen named no version to verify against.');
       }
 
       const res = await ctx.http(
@@ -60,9 +61,9 @@ export const verifyProfile = () =>
           headers: {
             'content-type': 'application/json',
             authorization: `Bearer ${await coordinatorToken()}`,
-            'if-match': etag,
+            ...(etag ? { 'if-match': etag } : {}),
           },
-          body: '{}',
+          body: JSON.stringify(etag ? {} : { review_version: screen.review_version }),
         },
       );
       if (!res.ok) {

@@ -83,6 +83,7 @@ const screen = (status: 'pending' | 'verified', missing: string[] = []) => ({
   required: ['name', 'phone'],
   optional: [],
   missing_required: missing,
+  review_version: 'v1',
 });
 
 describe('verifyProfile', () => {
@@ -100,6 +101,20 @@ describe('verifyProfile', () => {
     expect(headers['if-match']).toBe('"v1"');
     expect(headers.authorization).toBe('Bearer coord-tok');
     expect(context.state.verificationFields).toEqual(['name', 'phone']);
+  });
+
+  test('sends review_version in the body when the screen has no ETag', async () => {
+    const { context, calls } = ctx(({ url }) =>
+      url.endsWith('/verification')
+        ? json(screen('pending'))
+        : json({ status: 'verified', verified_at: '2026-12-24T00:00:00Z' }),
+    );
+
+    await verifyProfile().run(context);
+
+    const verify = calls.find((c) => c.url.endsWith('/verify'));
+    expect((verify?.init?.headers as Record<string, string>)['if-match']).toBeUndefined();
+    expect(JSON.parse(String(verify?.init?.body))).toEqual({ review_version: 'v1' });
   });
 
   test('stops before verifying when required fields are missing', async () => {
