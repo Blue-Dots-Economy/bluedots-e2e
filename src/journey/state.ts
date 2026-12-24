@@ -40,6 +40,7 @@ export type JourneyState = {
   };
   /** The reference a support submission was answered with. */
   supportReference?: string;
+  verificationFields?: string[];
   /**
    * Mailpit as it stood before the triggering step.
    *
@@ -62,6 +63,7 @@ const PROVIDED_BY: Record<keyof JourneyState, string> = {
   actionId: 'applyTo',
   signedUp: 'signUp',
   supportReference: 'submitSupportRequest',
+  verificationFields: 'verifyProfile',
   mailBaseline: 'the step that triggers the email',
   seed: 'the run',
 };

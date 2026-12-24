@@ -5,6 +5,8 @@ import { parseArgs } from './args.js';
 import { coveredTargets, matrixEntries, renderTargetList, resolveSelection } from './target_selection.js';
 import { ALL_JOURNEYS } from '../../journeys/index.js';
 import { listTargets, resolveTarget } from '../targets/target_discovery.js';
+import { buildTargetSchemas, type NetworkConfig } from '../targets/target_schemas.js';
+import { buildFeatureConfig } from '../env/feature_config.js';
 import { schemasRoot } from '../config/paths.js';
 import { imageRef, resolveDigests, resolveTags } from '../images/image_resolution.js';
 import { dockerInspector } from '../images/docker_inspector.js';
@@ -15,7 +17,7 @@ import { assertBindSources } from '../env/compose/overlay.js';
 import { dockerRun } from '../env/compose/docker_runner.js';
 import { aggregatorRoot, signalsDpgRoot } from '../config/paths.js';
 
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -107,12 +109,17 @@ async function main(argv: string[]): Promise<number> {
 
   // Phase 2 — up. Owned by the environment provider, so phases 3-5 never
   // learn whether a stack was booted here or already existed elsewhere.
+  const schemas = buildTargetSchemas(
+    JSON.parse(await readFile(target.networkConfigPath, 'utf8')) as NetworkConfig,
+  );
   const provider = new ComposeProvider(target, {
     run: dockerRun,
     writeFile: async (path, contents) => {
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, contents);
     },
+    copyDir: (from, to) => cp(from, to, { recursive: true }),
+    featureConfig: buildFeatureConfig(schemas),
     readRealm: async (path) => readFile(path, 'utf8'),
     readBaseFile: async (path) => readFile(path, 'utf8'),
     assertBindSources,
@@ -162,6 +169,7 @@ async function main(argv: string[]): Promise<number> {
       `  signals api     ${ctx.endpoints.signalsApi}`,
       `  search api      ${ctx.endpoints.searchApi}`,
       `  keycloak        ${ctx.endpoints.keycloak}`,
+      `  aggregator api  ${ctx.endpoints.aggregatorApi}`,
       `  capabilities    ${ctx.capabilities.join(', ')}`,
       `  realm changes   ${ctx.realmMutations.length ? ctx.realmMutations.join('; ') : '(none)'}`,
       '',

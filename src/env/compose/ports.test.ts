@@ -24,17 +24,18 @@ describe('parsePublishedPort', () => {
 describe('buildEndpoints', () => {
   test('builds host URLs from the discovered ephemeral ports', () => {
     const e = buildEndpoints(
-      { signalsApi: 55020, searchApi: 55019, keycloak: 55018, postgres: 55017, redis: 55016, mailpit: 55015 },
+      { signalsApi: 55020, searchApi: 55019, keycloak: 55018, postgres: 55017, redis: 55016, mailpit: 55015, aggregatorApi: 55014 },
       { postgresUser: 'postgres', postgresPassword: 'pw', postgresDb: 'db', redisPassword: 'rpw' },
     );
 
+    expect(e.aggregatorApi).toBe('http://localhost:55014');
     expect(e.signalsApi).toBe('http://localhost:55020');
     expect(e.searchApi).toBe('http://localhost:55019');
   });
 
   test('reaches the mailpit API on its discovered port', () => {
     const e = buildEndpoints(
-      { signalsApi: 1, searchApi: 2, keycloak: 3, postgres: 4, redis: 5, mailpit: 55015 },
+      { signalsApi: 1, searchApi: 2, keycloak: 3, postgres: 4, redis: 5, mailpit: 55015, aggregatorApi: 6 },
       { postgresUser: 'postgres', postgresPassword: 'pw', postgresDb: 'db', redisPassword: 'rpw' },
     );
 
@@ -43,7 +44,7 @@ describe('buildEndpoints', () => {
 
   test('builds DSNs the awaiter can connect with from the host', () => {
     const e = buildEndpoints(
-      { signalsApi: 1, searchApi: 2, keycloak: 3, postgres: 55017, redis: 55016, mailpit: 4 },
+      { signalsApi: 1, searchApi: 2, keycloak: 3, postgres: 55017, redis: 55016, mailpit: 4, aggregatorApi: 5 },
       { postgresUser: 'postgres', postgresPassword: 'pw', postgresDb: 'db', redisPassword: 'rpw' },
     );
 

@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { EnvironmentContext, EnvironmentProvider } from '../provider.js';
 import type { ResolvedTarget } from '../../targets/target_discovery.js';
@@ -17,11 +17,16 @@ import { assertSchemaReady } from '../schema_gate.js';
 import { enableDirectGrant, type KeycloakAdmin } from '../keycloak_setup.js';
 import { createKcadmAdmin } from '../kcadm.js';
 import { prepareRealm } from '../realm_prepare.js';
+import type { FeatureConfig } from '../feature_config.js';
 
 
 export type ComposeDeps = {
   run: (args: string[]) => Promise<string>;
   writeFile: (path: string, contents: string) => Promise<void>;
+  /** Copies a directory tree; the target directory is staged with it. */
+  copyDir: (from: string, to: string) => Promise<void>;
+  /** The config.json staged beside network.json; null leaves verification off. */
+  featureConfig: FeatureConfig | null;
   assertBindSources: (
     sources: readonly import('./overlay.js').BindSource[],
   ) => Promise<void>;
@@ -59,6 +64,7 @@ const PORTS: Record<keyof DiscoveredPorts, [service: string, port: number]> = {
   postgres: ['postgres', 5432],
   redis: ['redis', 6379],
   mailpit: ['mailpit', 8025],
+  aggregatorApi: ['aggregator-api', 4000],
 };
 
 /**
@@ -186,6 +192,15 @@ export class ComposeProvider implements EnvironmentProvider {
       JSON.stringify({ [NOTIFICATION_KEY_ID]: { secret: NOTIFICATION_SECRET } }, null, 2),
     );
 
+    const networksDir = join(this.deps.runDir, 'networks');
+    await this.deps.copyDir(dirname(this.target.networkConfigPath), networksDir);
+    if (this.deps.featureConfig) {
+      await this.deps.writeFile(
+        join(networksDir, 'config.json'),
+        JSON.stringify(this.deps.featureConfig, null, 2),
+      );
+    }
+
     await this.deps.writeFile(this.envFile, renderEnvFile(env));
     await this.deps.writeFile(
       this.overlayFile,
@@ -193,6 +208,7 @@ export class ComposeProvider implements EnvironmentProvider {
         target: this.target,
         digests: this.deps.digests,
         timing: env,
+        networksDir,
         aggregatorRoot: this.deps.aggregatorRoot,
         realmDir,
         searchOverrides: this.deps.searchOverrides,
@@ -245,8 +261,10 @@ export class ComposeProvider implements EnvironmentProvider {
       username: env.KC_BOOTSTRAP_ADMIN_USERNAME!,
       password: env.KC_BOOTSTRAP_ADMIN_PASSWORD!,
     });
-    if (await enableDirectGrant(admin, env.KEYCLOAK_REALM!, 'signals-ui')) {
-      realmMutations.push('enabled directAccessGrants on signals-ui');
+    for (const client of ['signals-ui', 'aggregator-portal']) {
+      if (await enableDirectGrant(admin, env.KEYCLOAK_REALM!, client)) {
+        realmMutations.push(`enabled directAccessGrants on ${client}`);
+      }
     }
 
     return {

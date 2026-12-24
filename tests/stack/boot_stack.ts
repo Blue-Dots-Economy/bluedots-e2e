@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { ComposeProvider } from '../../src/env/compose/compose_provider.js';
@@ -11,6 +11,8 @@ import {
 } from '../../src/env/compose/stack_env.js';
 import { aggregatorRoot, schemasRoot, signalsDpgRoot } from '../../src/config/paths.js';
 import { resolveTarget } from '../../src/targets/target_discovery.js';
+import { buildFeatureConfig, VERIFIED_DOMAIN } from '../../src/env/feature_config.js';
+import { seedCoordinator, type CoordinatorSeed } from '../../src/seed/coordinator.js';
 import {
   buildTargetSchemas,
   type NetworkConfig,
@@ -118,6 +120,8 @@ export async function bootStack(
       await mkdir(dirname(p), { recursive: true });
       await writeFile(p, c);
     },
+    copyDir: (from, to) => cp(from, to, { recursive: true }),
+    featureConfig: buildFeatureConfig(target),
     readRealm: async (p) => readFile(p, 'utf8'),
     readBaseFile: async (p) => readFile(p, 'utf8'),
     assertBindSources,
@@ -200,6 +204,26 @@ async function seedBootedStack(
   // until the first discover request.
   await grantSearchCallerKey({ exec: (svc, cmd) => provider.exec(svc, cmd) });
 
+  const coordinator: CoordinatorSeed | null = buildFeatureConfig(target)
+    ? await seedCoordinator({
+        exec: (svc, cmd) => provider.exec(svc, cmd),
+        admin,
+        http: fetch,
+        realm: stackEnv.KEYCLOAK_REALM!,
+        domain: VERIFIED_DOMAIN,
+        signals: {
+          baseUrl: env.endpoints.signalsApi,
+          token: aggregatorTokens.token,
+          actingOrgId: seeded.aggregatorOrgId,
+        },
+        keycloak: {
+          baseUrl: env.endpoints.keycloak,
+          clientId: 'aggregator-portal',
+          clientSecret: stackEnv.AGGREGATOR_PORTAL_SECRET!,
+        },
+      })
+    : null;
+
   const probe = createIngestProbe({
     redisUrl: env.endpoints.redisUrl,
     postgresUrl: env.endpoints.postgresUrl,
@@ -246,6 +270,9 @@ async function seedBootedStack(
         searchApiKey: seeded.searchApiKey,
         actingOrgId: seeded.aggregatorOrgId,
         participantToken: seeded.participant.token,
+        ...(coordinator
+          ? { coordinatorToken: coordinator.token, coordinatorOrgId: coordinator.signalsOrgId }
+          : {}),
       },
     },
   };

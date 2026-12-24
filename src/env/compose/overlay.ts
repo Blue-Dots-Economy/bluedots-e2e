@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises';
 import type { ResolvedTarget } from '../../targets/target_discovery.js';
 import { KEYCLOAK_ISSUER, KEYCLOAK_REALM, NOTIFICATION_PORT } from './stack_env.js';
 import { resetFor } from './base_services.js';
+import { renderVerificationServices } from './verification_services.js';
 
 /**
  * The overlay layered on top of Signals-DPG/local-setup/docker-compose.yml.
@@ -20,6 +21,8 @@ export function renderOverlay(opts: {
   target: ResolvedTarget;
   digests: Record<string, string>;
   timing: Record<string, string>;
+  /** The target directory staged with its config.json, mounted as /networks. */
+  networksDir: string;
   /** Absolute path to the aggregator-dpg checkout (render script + themes). */
   aggregatorRoot?: string;
   /** Directory holding the prepared realm export (see prepareRealm). */
@@ -49,8 +52,7 @@ export function renderOverlay(opts: {
   // and without it resolveConsentVersion returns null, consent is skipped
   // silently ("category not configured -- do not fail onboarding"), and the
   // profile stays draft: invisible to search, with a 200 on the way in.
-  const targetDir = target.networkConfigPath.replace(/\/[^/]+$/, '');
-  const networkMount = `${targetDir}:/networks:ro`;
+  const networkMount = `${opts.networksDir}:/networks:ro`;
 
   // Merged, not appended: an override repeating a timing key would emit
   // the key twice and strict YAML rejects duplicate mapping keys with an
@@ -348,6 +350,9 @@ ${reset('signals-api')}
       # The base sets this to "true" for every signals container, and with it
       # on a guardian code is the fixed 000000 and is never sent at all.
       CREATE_TEST_OTP: "false"
+      VERIFICATION_HASH_KEY: \${VERIFICATION_HASH_KEY}
+      VERIFICATION_DID_HOST: \${VERIFICATION_DID_HOST}
+      VERIFICATION_DID_FETCH_BASE_URL: \${VERIFICATION_DID_FETCH_BASE_URL}
     volumes: !override
       - ${networkMount}
 
@@ -371,7 +376,7 @@ ${reset('signals-search-worker')}
 ${searchEnv}
     volumes: !override
       - ${networkMount}
-`;
+${renderVerificationServices({ target, digests, networksDir: opts.networksDir })}`;
 }
 
 /**

@@ -1,10 +1,19 @@
 import { describe, expect, test } from 'vitest';
 import { assertContainerEnv } from './container_env.js';
 
+const aggregatorEnv = {
+  SIGNALSTACK_BASE_URL: 'http://signals-api:2742',
+  CREDENTIAL_SERVICE: 'sunbird-rc',
+  SUNBIRD_RC_URL: 'http://sunbird-identity:3332',
+  SUNBIRD_RC_DID_HOST: 'localhost:3332',
+};
+
 const rendered = (services: Record<string, Record<string, string | null>>) =>
   JSON.stringify({
     services: Object.fromEntries(
-      Object.entries(services).map(([name, environment]) => [name, { environment }]),
+      Object.entries({ 'aggregator-api': aggregatorEnv, ...services }).map(
+        ([name, environment]) => [name, { environment }],
+      ),
     ),
   });
 
@@ -16,11 +25,21 @@ const apiEnv = {
   KEYCLOAK_API_CLIENT_SECRET: 'journey-signals-api-secret',
   FRONTEND_BASE_URL: 'http://localhost:3000',
   KEYCLOAK_SERVICE_CLIENT_IDS: 'aggregator-dpg',
+  VERIFICATION_HASH_KEY: 'a2V5',
+  VERIFICATION_DID_HOST: 'localhost:3332',
+  VERIFICATION_DID_FETCH_BASE_URL: 'http://sunbird-identity:3332',
 };
 
 describe('assertContainerEnv', () => {
   test('passes when every declared variable reaches the container', () => {
     expect(() => assertContainerEnv(rendered({ 'signals-api': apiEnv }))).not.toThrow();
+  });
+
+  test('requires the signing service settings aggregator-api verifies with', () => {
+    const { SUNBIRD_RC_URL: _, ...missing } = aggregatorEnv;
+    expect(() =>
+      assertContainerEnv(rendered({ 'signals-api': apiEnv, 'aggregator-api': missing })),
+    ).toThrow(/aggregator-api.*SUNBIRD_RC_URL/s);
   });
 
   test('names the service and the variable a container will not receive', () => {

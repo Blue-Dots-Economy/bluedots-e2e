@@ -10,6 +10,7 @@ export type DiscoveredPorts = {
   redis: number;
   /** Mailpit's HTTP API and UI (container port 8025). */
   mailpit: number;
+  aggregatorApi: number;
 };
 
 export type Endpoints = {
@@ -20,6 +21,7 @@ export type Endpoints = {
   redisUrl: string;
   /** Mailpit's HTTP API, where delivered mail is read. */
   mailpit: string;
+  aggregatorApi?: string;
 };
 
 /**
@@ -53,5 +55,6 @@ export function buildEndpoints(
     postgresUrl: `postgres://${creds.postgresUser}:${creds.postgresPassword}@localhost:${ports.postgres}/${creds.postgresDb}`,
     redisUrl: `redis://:${creds.redisPassword}@localhost:${ports.redis}`,
     mailpit: `http://localhost:${ports.mailpit}`,
+    aggregatorApi: `http://localhost:${ports.aggregatorApi}`,
   };
 }

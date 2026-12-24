@@ -54,6 +54,10 @@ export type StepContext = {
     searchApiKey: string;
     actingOrgId: string;
     participantToken: string;
+    /** A current user token for the seeded coordinator, as aggregator-api's portal sends it. */
+    coordinatorToken?: () => Promise<string>;
+    /** The coordinator's Signals org; a profile it onboards is one it can verify. */
+    coordinatorOrgId?: string;
   };
 };
 
