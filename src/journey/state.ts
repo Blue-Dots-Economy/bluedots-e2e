@@ -41,6 +41,10 @@ export type JourneyState = {
   /** The reference a support submission was answered with. */
   supportReference?: string;
   verificationFields?: string[];
+  /** The required detail whose tick the coordinator removed. */
+  revokedField?: string;
+  /** The verified detail the participant changed. */
+  editedField?: string;
   /**
    * Mailpit as it stood before the triggering step.
    *
@@ -64,6 +68,8 @@ const PROVIDED_BY: Record<keyof JourneyState, string> = {
   signedUp: 'signUp',
   supportReference: 'submitSupportRequest',
   verificationFields: 'verifyProfile',
+  revokedField: 'removeRequiredTick',
+  editedField: 'editVerifiedField',
   mailBaseline: 'the step that triggers the email',
   seed: 'the run',
 };

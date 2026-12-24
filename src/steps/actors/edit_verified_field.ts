@@ -52,6 +52,7 @@ export const editVerifiedField = (spec: { as: string }) =>
       }
 
       const itemState = { ...profile.itemState, [field]: value };
+      state.editedField = field;
       state.itemState = itemState;
       state.profiles = { ...state.profiles, [spec.as]: { ...profile, itemState } };
     },

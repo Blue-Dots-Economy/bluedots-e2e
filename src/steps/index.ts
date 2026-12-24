@@ -29,6 +29,17 @@ export { expectEmailDelivered } from './projections/email_delivered.js';
 export { expectLifecycleStatus } from './projections/item_status.js';
 export { expectVerificationStatus } from './projections/verification_status.js';
 export {
+  removeRequiredTick,
+  tickOneRequiredDetail,
+  tickRemainingDetails,
+} from './actors/save_verification.js';
+export {
+  expectDetailState,
+  expectOwnerSeesRecheck,
+  expectPublicTicks,
+  expectRequiredVerifiedCount,
+} from './projections/verification_details.js';
+export {
   expectFoundWhenOnlyVerified,
   expectMissingWhenOnlyVerified,
 } from './projections/verified_search.js';
