@@ -30,6 +30,17 @@ const RENDERED_CONFIG = JSON.stringify({
         KEYCLOAK_API_CLIENT_SECRET: 'journey-signals-api-secret',
         FRONTEND_BASE_URL: 'http://localhost:3000',
         KEYCLOAK_SERVICE_CLIENT_IDS: 'aggregator-dpg',
+        VERIFICATION_HASH_KEY: 'a2V5',
+        VERIFICATION_DID_HOST: 'localhost:3332',
+        VERIFICATION_DID_FETCH_BASE_URL: 'http://sunbird-identity:3332',
+      },
+    },
+    'aggregator-api': {
+      environment: {
+        SIGNALSTACK_BASE_URL: 'http://signals-api:2742',
+        CREDENTIAL_SERVICE: 'sunbird-rc',
+        SUNBIRD_RC_URL: 'http://sunbird-identity:3332',
+        SUNBIRD_RC_DID_HOST: 'localhost:3332',
       },
     },
   },
@@ -50,8 +61,8 @@ function fakeDocker(config: string = RENDERED_CONFIG) {
 }
 
 const STUB_ADMIN = async () => ({
-  getClients: async () => [
-    { id: 'u1', clientId: 'signals-ui', directAccessGrantsEnabled: true },
+  getClients: async (_realm: string, clientId: string) => [
+    { id: `id-${clientId}`, clientId, directAccessGrantsEnabled: true },
   ],
   updateClient: async () => {},
   createUser: async () => 'user-uuid',
@@ -63,6 +74,8 @@ const DEPS = (run: (a: string[]) => Promise<string>) => ({
   run,
   createAdmin: STUB_ADMIN,
   writeFile: async () => {},
+  copyDir: async () => {},
+  featureConfig: null,
   assertBindSources: async () => {},
   digests: { 'signals-dpg': 'sha256:a', 'signals-search': 'sha256:b' },
   baseFile: '/repo/Signals-DPG/local-setup/docker-compose.yml',
@@ -187,15 +200,18 @@ describe('ComposeProvider realm mutation', () => {
       ...DEPS(run),
       createAdmin: async () => ({
         ...(await STUB_ADMIN()),
-        getClients: async () => [
-          { id: 'u1', clientId: 'signals-ui', directAccessGrantsEnabled: false },
+        getClients: async (_realm: string, clientId: string) => [
+          { id: `id-${clientId}`, clientId, directAccessGrantsEnabled: false },
         ],
       }),
     }).up();
 
     // A mutated realm is not quite the realm the services deploy against, so
     // the run has to be able to say what it changed.
-    expect(ctx.realmMutations).toContain('enabled directAccessGrants on signals-ui');
+    expect(ctx.realmMutations).toEqual([
+      'enabled directAccessGrants on signals-ui',
+      'enabled directAccessGrants on aggregator-portal',
+    ]);
   });
 
   test('records nothing when the realm already allowed direct grant', async () => {

@@ -17,7 +17,10 @@ type SearchResponse = {
  * the two drift into asserting different things.
  */
 export async function probeSearch(ctx: StepContext): Promise<{
-  search: (filter: { field: string; value: unknown } | null) => Promise<SearchPage>;
+  search: (
+    filter: { field: string; value: unknown } | null,
+    opts?: { verified?: boolean },
+  ) => Promise<SearchPage>;
   key: ReturnType<typeof requireState<'itemKey'>>;
   written: Record<string, unknown>;
   where: string;
@@ -26,11 +29,14 @@ export async function probeSearch(ctx: StepContext): Promise<{
   const key = requireState(ctx.state, 'itemKey');
   const written = requireState(ctx.state, 'itemState');
 
-  const search = async (filter: { field: string; value: unknown } | null) => {
+  const search = async (
+    filter: { field: string; value: unknown } | null,
+    opts: { verified?: boolean } = {},
+  ) => {
     const res = await ctx.http(`${ctx.endpoints.searchApi}/v1/search`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': auth.searchApiKey },
-      body: JSON.stringify(buildSearchBody(key, filter)),
+      body: JSON.stringify(buildSearchBody(key, filter, opts)),
     });
 
     if (!res.ok) {

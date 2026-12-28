@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { ComposeProvider } from '../../src/env/compose/compose_provider.js';
@@ -12,6 +12,8 @@ import {
 } from '../../src/env/compose/stack_env.js';
 import { aggregatorRoot, schemasRoot, signalsDpgRoot } from '../../src/config/paths.js';
 import { resolveTarget } from '../../src/targets/target_discovery.js';
+import { buildFeatureConfig, VERIFIED_DOMAIN } from '../../src/env/feature_config.js';
+import { seedCoordinator, type CoordinatorSeed } from '../../src/seed/coordinator.js';
 import {
   buildTargetSchemas,
   type NetworkConfig,
@@ -32,7 +34,6 @@ import { seedIdentities, type SeedResult } from '../../src/seed/identities.js';
 import { grantSearchCallerKey } from '../../src/seed/search_api_key.js';
 import { createServiceTokenSource, obtainUserToken } from '../../src/seed/token.js';
 import { provisionServiceOrgAt } from '../../src/seed/service_org.js';
-import { seedCoordinator } from '../../src/seed/coordinator.js';
 import { createIngestProbe } from '../../src/awaiters/ingest_probe.js';
 import { createMailProbe } from '../../src/awaiters/mail_probe.js';
 import { createNotificationEvents } from '../../src/awaiters/notification_events.js';
@@ -131,6 +132,8 @@ export async function bootStack(
       await mkdir(dirname(p), { recursive: true });
       await writeFile(p, c);
     },
+    copyDir: (from, to) => cp(from, to, { recursive: true }),
+    featureConfig: buildFeatureConfig(target),
     readRealm: async (p) => readFile(p, 'utf8'),
     readBaseFile: async (p) => readFile(p, 'utf8'),
     assertBindSources,
@@ -214,38 +217,29 @@ async function seedBootedStack(
   await serviceTokens.token();
 
   const seed = seedFromEnv(process.env);
-  // A coordinator of an aggregator org, signed in to the portal client as a
-  // browser login would leave them. Their token goes to Signals the way
-  // aggregator-dpg forwards it.
-  const coordinator = await seedCoordinator(
-    {
-      http: fetch,
-      signalsApi: env.endpoints.signalsApi,
-      serviceToken: serviceTokens.token,
-      serviceOrgId: serviceOrg.orgId,
-      admin,
-      realm: stackEnv.KEYCLOAK_REALM!,
-    },
-    {
-      // From the run's seed, so the org is named after the run. Every run
-      // boots its own stack, so the coordinator's realm user is always new.
-      slug: `journey-agg-${seed.toLowerCase().replace(/[^a-z0-9-]+/g, '-')}`,
-      domains: target.domains,
-    },
-  );
-  const coordinatorTokens = createServiceTokenSource({
-    baseUrl: env.endpoints.keycloak,
-    realm: stackEnv.KEYCLOAK_REALM!,
-    clientId: AGGREGATOR_PORTAL_CLIENT_ID,
-    clientSecret: stackEnv.AGGREGATOR_PORTAL_SECRET!,
-    user: { username: coordinator.username, password: coordinator.password },
-  });
-  await coordinatorTokens.token();
 
   // signals-api's own key for calling signals-search. Its value is fixed
   // at boot in stack_env; the row can only exist now, and nothing uses it
   // until the first discover request.
   await grantSearchCallerKey({ exec: (svc, cmd) => provider.exec(svc, cmd) });
+
+  const coordinator: CoordinatorSeed = await seedCoordinator({
+        exec: (svc, cmd) => provider.exec(svc, cmd),
+        admin,
+        http: fetch,
+        realm: stackEnv.KEYCLOAK_REALM!,
+        domain: target.domains.includes(VERIFIED_DOMAIN) ? VERIFIED_DOMAIN : target.domains[0]!,
+        signals: {
+          baseUrl: env.endpoints.signalsApi,
+          token: serviceTokens.token,
+          actingOrgId: serviceOrg.orgId,
+        },
+        keycloak: {
+          baseUrl: env.endpoints.keycloak,
+          clientId: AGGREGATOR_PORTAL_CLIENT_ID,
+          clientSecret: stackEnv.AGGREGATOR_PORTAL_SECRET!,
+        },
+      });
 
   const probe = createIngestProbe({
     redisUrl: env.endpoints.redisUrl,
@@ -291,7 +285,7 @@ async function seedBootedStack(
         serviceToken: serviceTokens.token,
         searchApiKey: seeded.searchApiKey,
         actingOrgId: serviceOrg.orgId,
-        coordinator: { token: coordinatorTokens.token, orgId: coordinator.orgId },
+        coordinator: { token: coordinator.token, orgId: coordinator.signalsOrgId },
         participantToken: seeded.participant.token,
       },
     },

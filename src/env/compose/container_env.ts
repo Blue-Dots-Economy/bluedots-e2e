@@ -45,6 +45,15 @@ export const REQUIRED_CONTAINER_ENV: Record<string, readonly string[]> = {
     // Without it every aggregator call answers 401 BEARER_NOT_A_SESSION,
     // which reads as a token problem rather than a missing setting.
     'KEYCLOAK_SERVICE_CLIENT_IDS',
+    'VERIFICATION_HASH_KEY',
+    'VERIFICATION_DID_HOST',
+    'VERIFICATION_DID_FETCH_BASE_URL',
+  ],
+  'aggregator-api': [
+    'SIGNALSTACK_BASE_URL',
+    'CREDENTIAL_SERVICE',
+    'SUNBIRD_RC_URL',
+    'SUNBIRD_RC_DID_HOST',
   ],
 };
 
