@@ -2,7 +2,11 @@ import { step, type StepContext } from '../../journey/define_journey.js';
 import { requireContext, requireState } from '../../journey/state.js';
 import { buildSearchBody } from '../request_bodies.js';
 
-type SearchItem = { item_id: string; item_state?: Record<string, unknown> };
+type SearchItem = {
+  item_id: string;
+  item_state?: Record<string, unknown>;
+  verified_fields?: string[];
+};
 
 type SearchResponse = {
   message?: { items?: SearchItem[]; meta?: { total?: number } };
