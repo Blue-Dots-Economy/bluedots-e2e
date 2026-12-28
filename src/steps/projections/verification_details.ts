@@ -1,5 +1,5 @@
 import { step, type StepContext } from '../../journey/define_journey.js';
-import { requireContext, requireState } from '../../journey/state.js';
+import { requireState } from '../../journey/state.js';
 import type { JourneyState } from '../../journey/state.js';
 import { readVerificationScreen, type DetailState } from '../actors/verify_profile.js';
 import { probeSearch, survivingField } from './search_results.js';
