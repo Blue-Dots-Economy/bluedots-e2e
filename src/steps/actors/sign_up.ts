@@ -1,6 +1,7 @@
 import { step, type StepContext } from '../../journey/define_journey.js';
 import { requireContext, requireState } from '../../journey/state.js';
 import type { JourneyState } from '../../journey/state.js';
+import { journeyEmail } from '../../fixtures/email.js';
 
 type SignupResponse = { ok?: boolean; alreadyRegistered?: boolean };
 
@@ -31,7 +32,7 @@ export const signUp = (spec: {
       // Distinct from the aggregator-onboarded addresses, or the upsert
       // would match one of those and this would assert nothing about the
       // self-service path.
-      const email = `journey-self-${spec.as}-${seed}@example.test`;
+      const email = journeyEmail(`journey-self-${spec.as}`, seed);
 
       const res = await ctx.http(`${ctx.endpoints.signalsApi}/api/v1/auth/signup`, {
         method: 'POST',

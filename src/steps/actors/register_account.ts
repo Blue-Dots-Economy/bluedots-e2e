@@ -1,6 +1,7 @@
 import { step, type StepContext } from '../../journey/define_journey.js';
 import { requireContext, requireState } from '../../journey/state.js';
 import type { JourneyState } from '../../journey/state.js';
+import { journeyEmail } from '../../fixtures/email.js';
 import { ADULT_AGE } from '../request_bodies.js';
 
 type UpsertResponse = { user_id?: string; items?: unknown[] };
@@ -30,7 +31,7 @@ export const registerAccount = (spec: { as: string }) =>
       // Distinct from every address createProfile uses: the upsert is keyed
       // on it, so a collision would hand this journey a participant who
       // already owns a profile and quietly defeat the whole point.
-      const email = `journey-account-${spec.as}-${seed}@example.test`;
+      const email = journeyEmail(`journey-account-${spec.as}`, seed);
 
       const res = await ctx.http(`${ctx.endpoints.signalsApi}/api/v1/admin/participant`, {
         method: 'POST',

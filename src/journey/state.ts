@@ -60,6 +60,7 @@ export type JourneyState = {
   guardianSignOff?: { item_id: string; network: string; statements: { category: string; version: number }[] };
   /** The reference a support submission was answered with. */
   supportReference?: string;
+  verificationFields?: string[];
   /**
    * Mailpit as it stood before the triggering step.
    *
@@ -88,6 +89,7 @@ const PROVIDED_BY: Record<keyof JourneyState, string> = {
   signedUp: 'signUp',
   guardianSignOff: 'askToSignOffTheWardProfile',
   supportReference: 'submitSupportRequest',
+  verificationFields: 'verifyProfile',
   mailBaseline: 'the step that triggers the email',
   sessions: 'the first step that acts as that person',
   held: 'onboardAsCoordinator',

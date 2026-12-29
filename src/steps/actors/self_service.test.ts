@@ -93,6 +93,16 @@ describe('registerAccount', () => {
       /account-only path/,
     );
   });
+
+  test('keeps the address within the 64-character local part on a CI-length seed', async () => {
+    const http = (async () => json({ user_id: 'usr_1', items: [] })) as unknown as typeof fetch;
+    const state: Record<string, unknown> = { seed: '202612-s1-rc1-blue-dot-ka-dhwd-52489588176-j22' };
+
+    await registerAccount({ as: 'seeker' }).run(ctx(http, state));
+
+    const { email } = (state as { accounts: Record<string, { email: string }> }).accounts.seeker!;
+    expect(email.split('@')[0]!.length).toBeLessThanOrEqual(64);
+  });
 });
 
 describe('createProfileAsSelf', () => {

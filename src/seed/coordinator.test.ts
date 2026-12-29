@@ -1,8 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import { COORDINATOR_ROLE, seedCoordinator } from './coordinator.js';
+import { COORDINATOR_ROLE, coordinatorSql, organisationDid, seedCoordinator, type CoordinatorDeps } from './coordinator.js';
 import type { KeycloakAdmin } from '../env/keycloak_setup.js';
 
-const adminRecording = () => {
+type Call = { url: string; init: RequestInit | undefined };
+
+function fakeDeps(upsert: () => Response) {
+  const calls: Call[] = [];
+  const execs: { service: string; command: readonly string[] }[] = [];
   const users: Parameters<KeycloakAdmin['createUser']>[1][] = [];
   const passwords: string[] = [];
   const admin: KeycloakAdmin = {
@@ -17,60 +21,82 @@ const adminRecording = () => {
     },
     addRealmRole: async () => {},
   };
-  return { admin, users, passwords };
-};
+  const http = (async (url: string, init?: RequestInit) => {
+    calls.push({ url, init });
+    if (url.endsWith('/api/v1/admin/aggregator/upsert')) return upsert();
+    return new Response(JSON.stringify({ access_token: `tok-${calls.length}`, expires_in: 300 }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const deps: CoordinatorDeps = {
+    exec: async (service, command) => {
+      execs.push({ service, command });
+      return service === 'postgres' && command.at(-1)!.startsWith('WITH') ? 'org-1|user-1\n' : '';
+    },
+    admin,
+    http,
+    realm: 'bluedots',
+    domain: 'seeker',
+    signals: { baseUrl: 'http://signals', token: async () => 'svc', actingOrgId: 'org_svc' },
+    keycloak: { baseUrl: 'http://kc', clientId: 'aggregator-portal', clientSecret: 'shh' },
+  };
+  return { deps, calls, execs, users, passwords };
+}
+
+const ok = () => new Response(JSON.stringify({ org_id: 'org_agg', created: true }), { status: 200 });
+
+describe('organisationDid', () => {
+  test('encodes the port the way Signals expects the issuer DID', () => {
+    expect(organisationDid('org-1')).toBe('did:web:localhost%3A3332:org-1');
+  });
+});
+
+describe('coordinatorSql', () => {
+  test('creates an active coordinator under an aggregator organisation serving the domain', () => {
+    const sql = coordinatorSql('seeker');
+    expect(sql).toContain("'coordinator', cc.id, org.id, 'active'");
+    expect(sql).toContain("ARRAY['seeker']");
+    expect(sql).toContain("org_type = 'network_facilitator'");
+  });
+});
 
 describe('seedCoordinator', () => {
-  test('creates the aggregator org as the harness service, then a coordinator for it', async () => {
-    let url = '';
-    let headers: Record<string, string> = {};
-    let sent: Record<string, unknown> = {};
-    const http = (async (u: string, init?: RequestInit) => {
-      url = u;
-      headers = init?.headers as Record<string, string>;
-      sent = JSON.parse(String(init?.body));
-      return new Response(JSON.stringify({ org_id: 'org_agg', created: true }), { status: 200 });
-    }) as unknown as typeof fetch;
-    const { admin, users, passwords } = adminRecording();
+  test('creates the Signals aggregator org as the harness service, then a coordinator for it', async () => {
+    const { deps, calls, users, passwords } = fakeDeps(ok);
 
-    const out = await seedCoordinator(
-      { http, signalsApi: 'http://signals', serviceToken: async () => 'svc', serviceOrgId: 'org_svc', admin, realm: 'bluedots' },
-      { slug: 'journey-agg-abc', domains: ['seeker'] },
-    );
+    const out = await seedCoordinator(deps);
 
-    expect(url).toBe('http://signals/api/v1/admin/aggregator/upsert');
+    const upsert = calls.find((c) => c.url === 'http://signals/api/v1/admin/aggregator/upsert')!;
+    const headers = upsert.init?.headers as Record<string, string>;
     expect(headers.authorization).toBe('Bearer svc');
     expect(headers['x-acting-org-id']).toBe('org_svc');
-    expect(sent).toMatchObject({ slug: 'journey-agg-abc', external_id: 'journey-agg-abc', domains: ['seeker'] });
-    // The portal client maps these two attributes into the token: the org
-    // into signals_acting_orgs, the roles into the permission check.
-    expect(users[0]!.attributes).toEqual({ signalstack_org_id: 'org_agg', roles: [COORDINATOR_ROLE] });
-    expect(passwords).toEqual([out.password]);
-    expect(out).toMatchObject({ orgId: 'org_agg', username: users[0]!.username });
+    expect(JSON.parse(String(upsert.init?.body))).toMatchObject({ external_id: 'user-1', domains: ['seeker'] });
+    expect(users[0]!.attributes).toMatchObject({ user_id: 'user-1', signalstack_org_id: 'org_agg', roles: [COORDINATOR_ROLE] });
+    expect(passwords).toHaveLength(1);
+    expect(out.signalsOrgId).toBe('org_agg');
   });
 
-  test('keeps the email within the 64-character local part however long the slug', async () => {
-    const http = (async () => new Response(JSON.stringify({ org_id: 'org_agg' }), { status: 200 })) as unknown as typeof fetch;
-    const { admin, users } = adminRecording();
+  test('reuses the coordinator token until it nears expiry', async () => {
+    const { deps, calls } = fakeDeps(ok);
 
-    await seedCoordinator(
-      { http, signalsApi: 'http://signals', serviceToken: async () => 'svc', serviceOrgId: 'org_svc', admin, realm: 'r' },
-      { slug: `journey-agg-${'x'.repeat(80)}`, domains: ['seeker'] },
-    );
+    const out = await seedCoordinator(deps);
+    const first = await out.token();
+    const second = await out.token();
 
-    expect(users[0]!.email!.split('@')[0]!.length).toBeLessThanOrEqual(64);
+    expect(second).toBe(first);
+    expect(calls.filter((c) => c.url.startsWith('http://kc/'))).toHaveLength(1);
   });
 
-  test('fails the boot when the org was not created, before any realm user exists', async () => {
-    const http = (async () => new Response('{"error":"NOT_NETWORK_SERVICE"}', { status: 403 })) as unknown as typeof fetch;
-    const { admin, users } = adminRecording();
+  test('fails the boot when the org was not created, before any realm user or DID exists', async () => {
+    const { deps, users, execs } = fakeDeps(() => new Response('{"error":"NOT_NETWORK_SERVICE"}', { status: 403 }));
 
-    await expect(
-      seedCoordinator(
-        { http, signalsApi: 'http://signals', serviceToken: async () => 'svc', serviceOrgId: 'org_svc', admin, realm: 'bluedots' },
-        { slug: 's', domains: [] },
-      ),
-    ).rejects.toThrow(/aggregator upsert 403/);
+    await expect(seedCoordinator(deps)).rejects.toThrow(/aggregator upsert 403/);
+    expect(users).toEqual([]);
+    expect(execs.some((e) => e.service === 'aggregator-api')).toBe(false);
+  });
+
+  test('fails the boot when the upsert returns no org_id', async () => {
+    const { deps, users } = fakeDeps(() => new Response(JSON.stringify({ created: true }), { status: 200 }));
+
+    await expect(seedCoordinator(deps)).rejects.toThrow(/no org_id/);
     expect(users).toEqual([]);
   });
 });

@@ -1,6 +1,7 @@
 import { step, type StepContext } from '../../journey/define_journey.js';
 import { requireContext, requireState } from '../../journey/state.js';
 import type { JourneyState } from '../../journey/state.js';
+import { journeyEmail } from '../../fixtures/email.js';
 import { ADULT_AGE } from '../request_bodies.js';
 import { buildItemState, mobileFor } from '../../fixtures/item_state.js';
 import { privateFieldsOf } from '../../targets/target_schemas.js';
@@ -59,7 +60,7 @@ export const onboardAsCoordinator = (spec: { as: string }) =>
       const headers = { 'content-type': 'application/json', ...(await coordinatorHeaders(ctx)) };
 
       const phone = `+91${mobileFor(`${seed}-held-${spec.as}`)}`;
-      const email = `journey-held-${spec.as}-${seed}@example.test`;
+      const email = journeyEmail(`journey-held-${spec.as}`, seed);
 
       const accountRes = await ctx.http(`${ctx.endpoints.signalsApi}/api/v1/accounts`, {
         method: 'POST',

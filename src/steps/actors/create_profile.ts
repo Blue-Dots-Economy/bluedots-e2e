@@ -3,8 +3,22 @@ import { requireContext, requireState } from '../../journey/state.js';
 import type { JourneyState } from '../../journey/state.js';
 import { buildUpsertBody, extractItemKey, ADULT_AGE } from '../request_bodies.js';
 import { buildItemState } from '../../fixtures/item_state.js';
+import { journeyEmail } from '../../fixtures/email.js';
 import { captureBaseline } from '../../awaiters/ingest.js';
 import { captureMailBaseline } from '../../awaiters/mail.js';
+
+function createLabel(spec: {
+  as: string;
+  withoutConsent?: boolean;
+  asParticipantOf?: string;
+  byCoordinator?: boolean;
+}): string {
+  const domain = spec.as.replaceAll('_', ' ');
+  if (spec.withoutConsent) return `Created a ${domain} profile without accepting consent`;
+  if (spec.asParticipantOf) return `Added a ${domain} profile to the same participant`;
+  if (spec.byCoordinator) return `The coordinator onboarded a ${domain} profile`;
+  return `Created a ${domain} profile`;
+}
 
 /**
  * Create a profile that is actually searchable.
@@ -30,6 +44,8 @@ export const createProfile = (spec: {
    * one. The route calls this the insert_item path.
    */
   asParticipantOf?: string;
+  /** Onboard through the seeded coordinator's org instead of the network service org. */
+  byCoordinator?: boolean;
 }) =>
   step({
     // Named for the domain it acts as. blue_dot declares provider and
@@ -42,11 +58,7 @@ export const createProfile = (spec: {
     // "Created a service_provider profile" would throw at module load and
     // take the suite with it -- on the very domain this label was written
     // for.
-    label: spec.withoutConsent
-      ? `Created a ${spec.as.replace(/_/g, ' ')} profile without accepting consent`
-      : spec.asParticipantOf
-        ? `Added a ${spec.as.replace(/_/g, ' ')} profile to the same participant`
-        : `Created a ${spec.as.replace(/_/g, ' ')} profile`,
+    label: createLabel(spec),
     run: async (ctx: StepContext) => {
       const state = ctx.state as JourneyState;
       const auth = requireContext(ctx.auth, 'authentication');
@@ -98,15 +110,20 @@ export const createProfile = (spec: {
             `this journey has not created one.`,
         );
       }
-      const email =
-        existing?.email ?? `journey-${spec.as}-${requireState(state, 'seed')}@example.test`;
+      const email = existing?.email ?? journeyEmail(`journey-${spec.as}`, requireState(state, 'seed'));
 
       const res = await ctx.http(`${ctx.endpoints.signalsApi}/api/v1/admin/participant`, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
-          authorization: `Bearer ${await auth.serviceToken()}`,
-          'x-acting-org-id': auth.actingOrgId,
+          ...(spec.byCoordinator
+            ? {
+                authorization: `Bearer ${await requireContext(auth.coordinator, 'a seeded coordinator').token()}`,
+              }
+            : {
+                authorization: `Bearer ${await auth.serviceToken()}`,
+                'x-acting-org-id': auth.actingOrgId,
+              }),
         },
         body: JSON.stringify(
           buildUpsertBody({

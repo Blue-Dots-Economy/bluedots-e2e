@@ -85,6 +85,17 @@ describe('onboardAsCoordinator', () => {
     expect(state.held).toMatchObject({ seeker: { accountId: ACCOUNT, item: { id: 'itm_1' } } });
   });
 
+  test('keeps the address within the 64-character local part on a CI-length seed', async () => {
+    const { http, sent } = server(
+      json({ account_id: ACCOUNT, created: true, held_items: [] }, 201),
+      json({ item_id: 'itm_1', created_by: ACCOUNT }, 201),
+    );
+
+    await onboardAsCoordinator({ as: 'seeker' }).run(ctx(http, { seed: '202612-s1-rc1-blue-dot-ka-dhwd-52489588176-j22' }));
+
+    expect((sent[0]!.body as { email: string }).email.split('@')[0]!.length).toBeLessThanOrEqual(64);
+  });
+
   test('fails when the contact matched an existing account, since the journey needs a new one', async () => {
     const { http } = server(json({ account_id: ACCOUNT, created: false, held_items: [] }, 200));
 

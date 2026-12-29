@@ -31,12 +31,7 @@ export const SERVICE_REGISTRY = {
     /** Per component, but the matrix is api, web, worker -- no "ui". */
     perComponent: true,
     defaultTag: 'develop',
-    /**
-     * Resolved for provenance but never started: J2 boots signals-dpg and
-     * signals-search only. Its realm export and themes are read from the
-     * checkout, which needs no image.
-     */
-    boots: false,
+    boots: true,
     openapi: 'openapi.json',
   },
   'notification-service': {

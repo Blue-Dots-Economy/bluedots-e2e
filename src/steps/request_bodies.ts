@@ -156,7 +156,11 @@ export function extractItemKey(
  * uses it to tell "the item is invisible to search" apart from "the filter
  * did not match", which are different subsystems and different fixes.
  */
-export function buildSearchBody(key: ItemKey, filter: { field: string; value: unknown } | null) {
+export function buildSearchBody(
+  key: ItemKey,
+  filter: { field: string; value: unknown } | null,
+  opts: { verified?: boolean } = {},
+) {
   return {
     context: {
       domain: key.domain,
@@ -170,6 +174,7 @@ export function buildSearchBody(key: ItemKey, filter: { field: string; value: un
         filters: filter
           ? [{ op: 'eq' as const, target: `item_state.${filter.field}`, value: filter.value }]
           : [],
+        ...(opts.verified ? { verified: true } : {}),
       },
       // Explicit, and the largest page signals-search allows. The default
       // is 20, and the unfiltered probe uses this body to decide whether

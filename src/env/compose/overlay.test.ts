@@ -14,6 +14,7 @@ const OPTS = {
   target: TARGET,
   digests: { 'signals-dpg': 'sha256:a', 'signals-search': 'sha256:b' },
   timing: { SWEEP_INTERVAL_MS: '3600000', CACHE_TTL_SECONDS: '0', PEL_MIN_IDLE_MS: '5000' },
+  networksDir: '/run/networks',
 };
 
 describe('renderOverlay', () => {
@@ -248,7 +249,7 @@ describe('healthcheck budget', () => {
 });
 
 describe('network config mount', () => {
-  test('mounts the target directory, not just network.json', () => {
+  test('mounts the staged target directory, not just network.json', () => {
     // loadConsentConfigs reads consent.json from dirname(network config).
     // Mounting the single file leaves that directory empty, so
     // resolveConsentVersion returns null and consent is skipped SILENTLY --
@@ -259,7 +260,7 @@ describe('network config mount', () => {
       target: { ...TARGET, networkConfigPath: '/schemas/purple_dot/network.json' },
     });
 
-    expect(yaml).toContain('/schemas/purple_dot:/networks:ro');
+    expect(yaml).toContain('/run/networks:/networks:ro');
     expect(yaml).not.toContain('/networks/network.json:ro');
   });
 });
@@ -521,5 +522,12 @@ describe('local images', () => {
     expect(yaml).not.toContain('signals-dpg/api@');
     // Other services keep their pinned digest.
     expect(yaml).toContain('signals-search@sha256:b');
+  });
+
+  test('boots a locally built aggregator-dpg image for aggregator-api and its helpers', () => {
+    const yaml = renderOverlay({ ...OPTS, localImages: { 'aggregator-dpg': 'e2e-aggregator-api:dev' } });
+
+    expect(yaml).toMatch(/^\s*image: e2e-aggregator-api:dev$/m);
+    expect(yaml).not.toContain('aggregator-dpg/api@');
   });
 });
