@@ -57,8 +57,8 @@ export const expectDetailState = (spec: {
     },
   });
 
-/** Assert the participant's own profile read names the edited detail as waiting for a check. */
-export const expectOwnerSeesRecheck = (spec: { as: string }) =>
+/** Assert the participant's own profile read names the edited detail as waiting for a check, with the status it should keep or take. */
+export const expectOwnerSeesRecheck = (spec: { as: string; is: 'pending' | 'verified' }) =>
   step({
     label: `The ${spec.as.replaceAll('_', ' ')} sees the changed detail waiting for their coordinator`,
     run: async (ctx: StepContext) => {
@@ -85,9 +85,9 @@ export const expectOwnerSeesRecheck = (spec: { as: string }) =>
             `[${recheck.join(', ')}] as waiting for the coordinator.`,
         );
       }
-      if (body.verification?.status !== 'pending') {
+      if (body.verification?.status !== spec.is) {
         throw new Error(
-          `STEP_FAILED: a required detail changed, so the profile should read as pending, ` +
+          `STEP_FAILED: after ${field} changed the profile should read as ${spec.is}, ` +
             `it reads as ${body.verification?.status}.`,
         );
       }

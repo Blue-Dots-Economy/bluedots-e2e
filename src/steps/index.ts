@@ -56,6 +56,7 @@ export {
   expectPublicTicks,
   expectRequiredVerifiedCount,
 } from './projections/verification_details.js';
+export { expectNeedsReview } from './projections/needs_review.js';
 export {
   expectFoundWhenOnlyVerified,
   expectMissingWhenOnlyVerified,

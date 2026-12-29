@@ -93,6 +93,7 @@ async function saveVerification(
   }
 
   state.verificationFields = screen.required;
+  state.optionalVerificationFields = screen.optional;
   state.lastSave = { ...save, response: text };
   return lists;
 }

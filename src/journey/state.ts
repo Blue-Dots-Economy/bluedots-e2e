@@ -61,6 +61,7 @@ export type JourneyState = {
   /** The reference a support submission was answered with. */
   supportReference?: string;
   verificationFields?: string[];
+  optionalVerificationFields?: string[];
   /** The required detail whose tick the coordinator removed. */
   revokedField?: string;
   /** The verified detail the participant changed. */
@@ -98,6 +99,7 @@ const PROVIDED_BY: Record<keyof JourneyState, string> = {
   guardianSignOff: 'askToSignOffTheWardProfile',
   supportReference: 'submitSupportRequest',
   verificationFields: 'verifyProfile',
+  optionalVerificationFields: 'a verify save',
   revokedField: 'removeTick',
   editedField: 'editVerifiedField',
   lastSave: 'a verify save',

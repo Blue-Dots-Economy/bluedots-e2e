@@ -25,6 +25,7 @@ import {
   expectPublicTicks,
   expectRequiredVerifiedCount,
 } from './projections/verification_details.js';
+import { expectNeedsReview } from './projections/needs_review.js';
 
 const KEY = { network: 'blue_dot', domain: 'seeker', type: 'profile_1.0', id: 'itm_1' };
 const ITEM_STATE = { name: 'journey-name-s1', phone: '+919000000000', headline: 'journey-headline-s1' };
@@ -177,6 +178,19 @@ describe('editVerifiedField', () => {
     });
     expect(JSON.parse(String(patch?.init?.body))).toEqual({ item_state: { name: 'journey-name-s1-edited' } });
     expect((context.state.itemState as Record<string, unknown>).name).toBe('journey-name-s1-edited');
+  });
+
+  test('changes an optional verification field when asked to', async () => {
+    const { context, calls } = ctx(() => json({}, { etag: '"v3"' }), {
+      verificationFields: ['name', 'phone'],
+      optionalVerificationFields: ['headline'],
+    });
+
+    await editVerifiedField({ as: 'seeker', optional: true }).run(context);
+
+    const patch = calls.find((c) => c.init?.method === 'PATCH');
+    expect(JSON.parse(String(patch?.init?.body))).toEqual({ item_state: { headline: 'journey-headline-s1-edited' } });
+    expect(context.state.editedField).toBe('headline');
   });
 });
 
@@ -513,7 +527,7 @@ describe('what the participant sees', () => {
   test('reads its own profile with the verification block', async () => {
     const { context, calls } = ownerCtx({ status: 'pending', pending_recheck: ['name'] });
 
-    await expectOwnerSeesRecheck({ as: 'seeker' }).run(context);
+    await expectOwnerSeesRecheck({ as: 'seeker', is: 'pending' }).run(context);
 
     expect(calls[0]?.url).toBe('http://signals/api/v1/items/itm_1?include=verification');
     expect((calls[0]?.init?.headers as Record<string, string>).cookie).toBe('s=1');
@@ -522,7 +536,7 @@ describe('what the participant sees', () => {
   test('fails when the changed detail is not waiting for a check', async () => {
     const { context } = ownerCtx({ status: 'pending', pending_recheck: [] });
 
-    await expect(expectOwnerSeesRecheck({ as: 'seeker' }).run(context)).rejects.toThrow(
+    await expect(expectOwnerSeesRecheck({ as: 'seeker', is: 'pending' }).run(context)).rejects.toThrow(
       /lists \[\] as waiting/,
     );
   });
@@ -530,9 +544,49 @@ describe('what the participant sees', () => {
   test('fails when the profile still reads as verified', async () => {
     const { context } = ownerCtx({ status: 'verified', pending_recheck: ['name'] });
 
-    await expect(expectOwnerSeesRecheck({ as: 'seeker' }).run(context)).rejects.toThrow(
+    await expect(expectOwnerSeesRecheck({ as: 'seeker', is: 'pending' }).run(context)).rejects.toThrow(
       /reads as verified/,
     );
+  });
+
+  test('accepts a verified profile when only an optional detail changed', async () => {
+    const { context } = ownerCtx({ status: 'verified', pending_recheck: ['name'] });
+
+    await expectOwnerSeesRecheck({ as: 'seeker', is: 'verified' }).run(context);
+  });
+});
+
+describe('the Needs Review tab', () => {
+  const page = (ids: string[], nextCursor: string | null = null) =>
+    json({ by_domain: { seeker: { items: ids.map((id) => ({ profile_item_id: id })), next_cursor: nextCursor } } });
+
+  test('asks the dashboard for the needs-review tab as the coordinator, fresh', async () => {
+    const { context, calls } = ctx(() => page(['itm_1']));
+
+    await expectNeedsReview({ listed: true, because: 'x' }).run(context);
+
+    const url = new URL(calls[0]!.url);
+    expect(url.origin + url.pathname).toBe('http://agg/v1/dashboard');
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({ domain: 'seeker', verification: 'needs_review', refresh: 'true' });
+    expect((calls[0]?.init?.headers as Record<string, string>).authorization).toBe('Bearer coord-tok');
+  });
+
+  test('fails when the profile is listed but should not be', async () => {
+    const { context } = ctx(() => page(['itm_1']));
+
+    await expect(expectNeedsReview({ listed: false, because: 'x' }).run(context)).rejects.toThrow(/should not be/);
+  });
+
+  test('fails when the profile is missing but should be listed', async () => {
+    const { context } = ctx(() => page(['itm_2']));
+
+    await expect(expectNeedsReview({ listed: true, because: 'x' }).run(context)).rejects.toThrow(/it is not/);
+  });
+
+  test('refuses to call a profile absent when the tab has more pages', async () => {
+    const { context } = ctx(() => page(['itm_2'], '2'));
+
+    await expect(expectNeedsReview({ listed: false, because: 'x' }).run(context)).rejects.toThrow(/cannot be shown/);
   });
 });
 
