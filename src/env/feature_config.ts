@@ -1,4 +1,5 @@
 import type { TargetSchemas } from '../targets/target_schemas.js';
+import { buildItemState } from '../fixtures/item_state.js';
 
 export const VERIFIED_DOMAIN = 'seeker';
 
@@ -11,7 +12,8 @@ export type FeatureConfig = {
 
 /**
  * The `config.json` Signals reads beside network.json: verification on for the seeker
- * domain, with that schema's required fields as the fields a coordinator checks.
+ * domain, with that schema's required fields as required details and any public field
+ * the journey fixture adds as an optional one.
  *
  * @returns null when the target serves no seeker domain.
  * @throws Error when the seeker schema declares no required field.
@@ -26,9 +28,10 @@ export function buildFeatureConfig(target: TargetSchemas): FeatureConfig | null 
         `field to verify.`,
     );
   }
+  const optional = Object.keys(buildItemState(itemSchema as never)).filter((f) => !required.includes(f));
   return {
     domains: {
-      [VERIFIED_DOMAIN]: { verification: { enabled: true, fields: { required, optional: [] } } },
+      [VERIFIED_DOMAIN]: { verification: { enabled: true, fields: { required, optional } } },
     },
   };
 }

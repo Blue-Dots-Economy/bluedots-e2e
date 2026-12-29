@@ -27,6 +27,7 @@ import { aCoordinatorOnboardsForTheirOrganisation } from './onboarding/a_coordin
 import { aRequestHidesContactDetailsUntilAccepted } from './connections/a_request_hides_contact_details_until_accepted.js';
 import { anAcceptedRequestRevealsContactDetails } from './connections/an_accepted_request_reveals_contact_details.js';
 import { verifiedProfileIsFindable } from './verification/verified_profile_is_findable.js';
+import { verifiedDetailByDetail } from './verification/verified_detail_by_detail.js';
 
 /**
  * Every journey the suite knows about.
@@ -54,6 +55,7 @@ export const ALL_JOURNEYS: readonly RunnableJourney[] = [
   aPersonSignsThemselvesUp,
   aPersonCreatesTheirOwnProfile,
   verifiedProfileIsFindable,
+  verifiedDetailByDetail,
   aCoordinatorOnboardsForTheirOrganisation,
   // consent-and-data-disclosure
   profileWithoutConsentStaysHidden,

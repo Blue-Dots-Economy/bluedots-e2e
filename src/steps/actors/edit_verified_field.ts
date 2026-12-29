@@ -4,14 +4,14 @@ import type { JourneyState } from '../../journey/state.js';
 import { captureBaseline } from '../../awaiters/ingest.js';
 import { ownerHeaders } from './owner_session.js';
 
-/** The participant changes one required verification field on their own profile. */
-export const editVerifiedField = (spec: { as: string }) =>
+/** The participant changes one verified field on their own profile, required unless `optional`. */
+export const editVerifiedField = (spec: { as: string; optional?: boolean }) =>
   step({
-    label: `The ${spec.as.replaceAll('_', ' ')} edited a field the coordinator verified`,
+    label: `The ${spec.as.replaceAll('_', ' ')} edited ${spec.optional ? 'an optional' : 'a required'} field the coordinator verified`,
     run: async (ctx: StepContext) => {
       const state = ctx.state as JourneyState;
       const probe = requireContext(ctx.probe, 'ingest probe');
-      const fields = requireState(state, 'verificationFields');
+      const fields = requireState(state, spec.optional ? 'optionalVerificationFields' : 'verificationFields');
       const profile = requireState(state, 'profiles')[spec.as];
       if (!profile) {
         throw new Error(`STEP_FAILED: no "${spec.as}" profile in this journey to edit.`);
@@ -24,7 +24,7 @@ export const editVerifiedField = (spec: { as: string }) =>
       );
       if (!field) {
         throw new Error(
-          `STEP_FAILED: none of the required verification fields (${fields.join(', ')}) ` +
+          `STEP_FAILED: none of the ${spec.optional ? 'optional' : 'required'} verification fields (${fields.join(', ')}) ` +
             `holds a free-text value this step can change.`,
         );
       }
@@ -52,6 +52,7 @@ export const editVerifiedField = (spec: { as: string }) =>
       }
 
       const itemState = { ...profile.itemState, [field]: value };
+      state.editedField = field;
       state.itemState = itemState;
       state.profiles = { ...state.profiles, [spec.as]: { ...profile, itemState } };
     },
