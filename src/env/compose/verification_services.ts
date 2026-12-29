@@ -53,10 +53,10 @@ const nodeHealth = (port: number, path: string) =>
  */
 export function renderVerificationServices(opts: {
   target: ResolvedTarget;
-  digests: Record<string, string>;
+  aggregatorImage: string;
   networksDir: string;
 }): string {
-  const aggregatorImage = `ghcr.io/blue-dots-economy/aggregator-dpg/api@${opts.digests['aggregator-dpg']}`;
+  const { aggregatorImage } = opts;
   return `
   journey-db-init:
     image: ${PSQL_IMAGE}

@@ -154,7 +154,7 @@ export function localImagesFromEnv(
 ): Record<string, string> {
   const raw = env.JOURNEY_LOCAL_IMAGES?.trim();
   if (!raw) return {};
-  const known = ['signals-dpg', 'signals-search', 'notification-service'];
+  const known = ['signals-dpg', 'signals-search', 'notification-service', 'aggregator-dpg'];
   const out: Record<string, string> = {};
   for (const entry of raw.split(',').map((e) => e.trim()).filter(Boolean)) {
     const at = entry.indexOf('=');

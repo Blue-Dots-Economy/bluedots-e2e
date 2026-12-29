@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { KeycloakAdmin } from '../env/keycloak_setup.js';
 import { AGGREGATOR_DB, DID_HOST, SUNBIRD_URL } from '../env/compose/stack_env.js';
-import { obtainUserToken } from './token.js';
+import { createServiceTokenSource } from './token.js';
 
 const COORDINATOR = {
   username: 'journey-coordinator',
@@ -114,7 +114,8 @@ export async function seedCoordinator(deps: CoordinatorDeps): Promise<Coordinato
   if (!res.ok) {
     throw new Error(`SEED_FAILED: Signals aggregator upsert ${res.status} ${await res.text()}`);
   }
-  const { org_id: signalsOrgId } = (await res.json()) as { org_id: string };
+  const { org_id: signalsOrgId } = (await res.json()) as { org_id?: string };
+  if (!signalsOrgId) throw new Error('SEED_FAILED: the Signals aggregator upsert returned no org_id');
   await psql(`UPDATE users SET signalstack_org_id = '${signalsOrgId.replaceAll("'", "''")}' WHERE id = '${userId}'`);
 
   const keycloakId = await deps.admin.createUser(deps.realm, {
@@ -142,12 +143,16 @@ export async function seedCoordinator(deps: CoordinatorDeps): Promise<Coordinato
     }),
   ]);
 
-  const token = () =>
-    obtainUserToken(
-      { baseUrl: deps.keycloak.baseUrl, realm: deps.realm, clientId: deps.keycloak.clientId, clientSecret: deps.keycloak.clientSecret },
-      { username: COORDINATOR.username, password },
-      deps.http,
-    );
+  const { token } = createServiceTokenSource(
+    {
+      baseUrl: deps.keycloak.baseUrl,
+      realm: deps.realm,
+      clientId: deps.keycloak.clientId,
+      clientSecret: deps.keycloak.clientSecret,
+      user: { username: COORDINATOR.username, password },
+    },
+    deps.http,
+  );
   await token();
 
   return { signalsOrgId, token };

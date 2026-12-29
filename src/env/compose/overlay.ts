@@ -401,7 +401,7 @@ ${reset('signals-search-worker')}
 ${searchEnv}
     volumes: !override
       - ${networkMount}
-${renderVerificationServices({ target, digests, networksDir: opts.networksDir })}`;
+${renderVerificationServices({ target, aggregatorImage: image('aggregator-dpg', 'aggregator-dpg/api'), networksDir: opts.networksDir })}`;
 }
 
 /**

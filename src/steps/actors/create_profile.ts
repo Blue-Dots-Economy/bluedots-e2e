@@ -3,20 +3,10 @@ import { requireContext, requireState } from '../../journey/state.js';
 import type { JourneyState } from '../../journey/state.js';
 import { buildUpsertBody, extractItemKey, ADULT_AGE } from '../request_bodies.js';
 import { buildItemState } from '../../fixtures/item_state.js';
+import { journeyEmail } from '../../fixtures/email.js';
 import { captureBaseline } from '../../awaiters/ingest.js';
 import { captureMailBaseline } from '../../awaiters/mail.js';
 
-/**
- * Create a profile that is actually searchable.
- *
- * Goes through the aggregator upsert rather than a self-signup: search only
- * returns `live` items, and a profile promotes past `draft` only with
- * consent and an owning aggregator org. The seeded org supplies the latter.
- *
- * The ingest baseline is captured HERE, before the write, so "the stream
- * advanced" and "the dead-letter stream is unchanged" have a reference
- * point that predates the event.
- */
 function createLabel(spec: {
   as: string;
   withoutConsent?: boolean;
@@ -30,6 +20,17 @@ function createLabel(spec: {
   return `Created a ${domain} profile`;
 }
 
+/**
+ * Create a profile that is actually searchable.
+ *
+ * Goes through the aggregator upsert rather than a self-signup: search only
+ * returns `live` items, and a profile promotes past `draft` only with
+ * consent and an owning aggregator org. The seeded org supplies the latter.
+ *
+ * The ingest baseline is captured HERE, before the write, so "the stream
+ * advanced" and "the dead-letter stream is unchanged" have a reference
+ * point that predates the event.
+ */
 export const createProfile = (spec: {
   as: string;
   /**
@@ -109,8 +110,7 @@ export const createProfile = (spec: {
             `this journey has not created one.`,
         );
       }
-      const email =
-        existing?.email ?? `journey-${spec.as}-${requireState(state, 'seed')}@example.test`;
+      const email = existing?.email ?? journeyEmail(`journey-${spec.as}`, requireState(state, 'seed'));
 
       const res = await ctx.http(`${ctx.endpoints.signalsApi}/api/v1/admin/participant`, {
         method: 'POST',

@@ -160,7 +160,7 @@ describe('localImagesFromEnv', () => {
   });
 
   test('refuses a service the stack does not boot, and an entry with no image', () => {
-    expect(() => localImagesFromEnv({ JOURNEY_LOCAL_IMAGES: 'aggregator-dpg=x:1' })).toThrow(/does not boot/);
+    expect(() => localImagesFromEnv({ JOURNEY_LOCAL_IMAGES: 'keycloak=x:1' })).toThrow(/does not boot/);
     expect(() => localImagesFromEnv({ JOURNEY_LOCAL_IMAGES: 'signals-dpg=' })).toThrow(/no image/);
   });
 });

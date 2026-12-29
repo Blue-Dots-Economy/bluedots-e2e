@@ -267,10 +267,8 @@ export class ComposeProvider implements EnvironmentProvider {
       username: env.KC_BOOTSTRAP_ADMIN_USERNAME!,
       password: env.KC_BOOTSTRAP_ADMIN_PASSWORD!,
     });
-    for (const client of ['signals-ui', 'aggregator-portal']) {
-      if (await enableDirectGrant(admin, env.KEYCLOAK_REALM!, client)) {
-        realmMutations.push(`enabled directAccessGrants on ${client}`);
-      }
+    if (await enableDirectGrant(admin, env.KEYCLOAK_REALM!, 'signals-ui')) {
+      realmMutations.push('enabled directAccessGrants on signals-ui');
     }
 
     return {

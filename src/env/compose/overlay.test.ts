@@ -523,4 +523,11 @@ describe('local images', () => {
     // Other services keep their pinned digest.
     expect(yaml).toContain('signals-search@sha256:b');
   });
+
+  test('boots a locally built aggregator-dpg image for aggregator-api and its helpers', () => {
+    const yaml = renderOverlay({ ...OPTS, localImages: { 'aggregator-dpg': 'e2e-aggregator-api:dev' } });
+
+    expect(yaml).toMatch(/^\s*image: e2e-aggregator-api:dev$/m);
+    expect(yaml).not.toContain('aggregator-dpg/api@');
+  });
 });

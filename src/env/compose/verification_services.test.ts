@@ -9,7 +9,7 @@ const yaml = renderVerificationServices({
     servedDomains: 'blue_dot/seeker', networkId: 'blue_dot',
     cataloguePath: '/schemas/blue_dot/ka-dhwd/ns-catalogue.json',
   },
-  digests: { 'aggregator-dpg': 'sha256:c' },
+  aggregatorImage: 'ghcr.io/blue-dots-economy/aggregator-dpg/api@sha256:c',
   networksDir: '/run/networks',
 });
 
