@@ -105,6 +105,14 @@ describe('signUp', () => {
 
     expect((sent[0]!.body as { age: number }).age).toBe(30);
   });
+
+  test('keeps the address within the 64-character local part on a CI-length seed', async () => {
+    const { http, sent } = server({ '/api/v1/auth/signup': () => json({ ok: true }) });
+
+    await signUp({ as: 'seeker' }).run(ctx(http, { seed: '202612-s1-rc1-blue-dot-ka-dhwd-52489588176-j22' }));
+
+    expect((sent[0]!.body as { email: string }).email.split('@')[0]!.length).toBeLessThanOrEqual(64);
+  });
 });
 
 describe('logIn', () => {
