@@ -65,6 +65,9 @@ const rows = (got: Answer) => (Array.isArray(got.body.data) ? (got.body.data as 
  * Which profiles a login reaches in Signals, with its own token forwarded the
  * way aggregator-dpg forwards it: the list by id holds exactly the seen ones,
  * each seen one opens, and each other one answers 404 item_not_found.
+ *
+ * The harness forwards the token itself, and seeding wrote the owner's org_id
+ * on the login, so this proves Signals' access rules, not the portal's screens.
  */
 export const expectProfilesReached = (spec: Reach) =>
   step({
