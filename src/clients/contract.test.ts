@@ -51,6 +51,9 @@ describe('signals-dpg contract', () => {
     expectTypeOf<SignalsPaths['/api/v1/consent-records']['get']>().not.toBeNever();
     expectTypeOf<SignalsPaths['/api/v1/guardian-sign-offs']['post']>().not.toBeNever();
     expectTypeOf<SignalsPaths['/api/v1/actions/{action_id}']['get']>().not.toBeNever();
+    expectTypeOf<SignalsPaths['/api/v1/actions']['get']>().not.toBeNever();
+    expectTypeOf<SignalsPaths['/api/v1/items/{item_id}']['get']>().not.toBeNever();
+    expectTypeOf<SignalsPaths['/api/v1/items/{item_id}/custodian']['post']>().not.toBeNever();
   });
 
   test('a lifecycle change names the action, with the item in the path', () => {

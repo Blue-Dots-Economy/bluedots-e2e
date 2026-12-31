@@ -25,7 +25,7 @@ export const verifiedDetailByDetail = {
     capability: 'participant-onboarding',
     targets: ['blue_dot/ka-dhwd'],
     steps: [
-      createProfile({ as: 'seeker', byCoordinator: true }),
+      createProfile({ as: 'seeker', by: 'coordinator' }),
       waitUntilThisItemIndexed(),
       expectNeedsReview({ listed: true, because: 'it is live and nothing is checked yet' }),
       tickOneRequiredDetail(),

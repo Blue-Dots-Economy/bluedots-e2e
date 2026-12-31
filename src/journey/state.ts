@@ -12,7 +12,8 @@ export type JourneyState = {
   itemKey?: ItemKey;
   itemState?: Record<string, unknown>;
   /**
-   * Every profile this journey created, by the domain it was created as.
+   * Every profile this journey created, by the domain it was created as, or
+   * by the name a journey with several in one domain gave it.
    *
    * An action needs two: blue_dot's `apply` runs seeker -> provider, so a
    * scenario creates both and each step has to be able to name which one it
@@ -46,6 +47,8 @@ export type JourneyState = {
   >;
   /** The action a step performed, for the step that resolves it. */
   actionId?: string;
+  /** Every action performed, by the profile that asked. */
+  connections?: Record<string, string>;
   /** Who signed themselves up, for the step that checks they are known. */
   signedUp?: {
     email: string;
@@ -95,6 +98,7 @@ const PROVIDED_BY: Record<keyof JourneyState, string> = {
   profiles: 'createProfile',
   accounts: 'registerAccount',
   actionId: 'applyTo',
+  connections: 'applyTo',
   signedUp: 'signUp',
   guardianSignOff: 'askToSignOffTheWardProfile',
   supportReference: 'submitSupportRequest',

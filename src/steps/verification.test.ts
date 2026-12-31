@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { StepContext } from '../journey/define_journey.js';
+import type { OrgLogins } from '../seed/coordinator.js';
 import type { IngestProbe } from '../awaiters/ingest.js';
 import { verifyProfile } from './actors/verify_profile.js';
 import { editVerifiedField } from './actors/edit_verified_field.js';
@@ -89,6 +90,9 @@ function ctx(respond: (call: Call) => Response, state: Record<string, unknown> =
       actingOrgId: 'org_network',
       participantToken: 't',
       coordinator: { token: async () => 'coord-tok', orgId: 'org_coord' },
+      orgLogins: {
+        coordinator: { token: async () => 'coord-tok', orgId: 'org_coord' },
+      } as unknown as OrgLogins,
     },
   };
   return { context, calls };
@@ -204,7 +208,7 @@ describe('createProfile by the coordinator', () => {
       }),
     );
 
-    await createProfile({ as: 'seeker', byCoordinator: true }).run(context);
+    await createProfile({ as: 'seeker', by: 'coordinator' }).run(context);
 
     const headers = calls[0]?.init?.headers as Record<string, string>;
     expect(headers.authorization).toBe('Bearer coord-tok');

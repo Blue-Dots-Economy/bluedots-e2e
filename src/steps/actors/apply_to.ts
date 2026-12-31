@@ -23,7 +23,7 @@ type CreateResponse = { action_id?: string; code?: string; detail?: string };
  */
 export const applyTo = (spec: { action: string; from: string; to: string }) =>
   step({
-    label: `Asked the ${spec.to.replace(/_/g, ' ')} to ${spec.action.replace(/_/g, ' ')}`,
+    label: `Asked the ${spec.to.replace(/_/g, ' ')} to ${spec.action.replace(/_/g, ' ')}, as the ${spec.from.replace(/_/g, ' ')}`,
     run: async (ctx: StepContext) => {
       const state = ctx.state as JourneyState;
       const probe = requireContext(ctx.probe, 'ingest probe');
@@ -89,5 +89,6 @@ export const applyTo = (spec: { action: string; from: string; to: string }) =>
       }
 
       state.actionId = body.action_id;
+      state.connections = { ...state.connections, [spec.from]: body.action_id };
     },
   });

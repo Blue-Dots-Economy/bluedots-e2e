@@ -16,7 +16,7 @@ export const verifiedProfileIsFindable = {
     capability: 'participant-onboarding',
     targets: ['blue_dot/ka-dhwd'],
     steps: [
-      createProfile({ as: 'seeker', byCoordinator: true }),
+      createProfile({ as: 'seeker', by: 'coordinator' }),
       waitUntilThisItemIndexed(),
       verifyProfile(),
       expectVerificationStatus({ is: 'verified', because: 'the coordinator checked it' }),

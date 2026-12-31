@@ -2,21 +2,28 @@ import { step, type StepContext } from '../../journey/define_journey.js';
 import { requireContext, requireState } from '../../journey/state.js';
 import type { JourneyState } from '../../journey/state.js';
 import { buildUpsertBody, extractItemKey, ADULT_AGE } from '../request_bodies.js';
+import type { OrgLogin } from '../../seed/coordinator.js';
+import { LOGIN_NAMES, orgLogin } from './org_login.js';
 import { buildItemState } from '../../fixtures/item_state.js';
 import { journeyEmail } from '../../fixtures/email.js';
 import { captureBaseline } from '../../awaiters/ingest.js';
 import { captureMailBaseline } from '../../awaiters/mail.js';
 
+const slug = (name: string) => name.replaceAll(' ', '-');
+
 function createLabel(spec: {
   as: string;
   withoutConsent?: boolean;
   asParticipantOf?: string;
-  byCoordinator?: boolean;
+  by?: OrgLogin;
+  called?: string;
 }): string {
   const domain = spec.as.replaceAll('_', ' ');
   if (spec.withoutConsent) return `Created a ${domain} profile without accepting consent`;
   if (spec.asParticipantOf) return `Added a ${domain} profile to the same participant`;
-  if (spec.byCoordinator) return `The coordinator onboarded a ${domain} profile`;
+  if (spec.by) {
+    return `${LOGIN_NAMES[spec.by]} onboarded a ${domain} profile${spec.called ? `, the ${spec.called}` : ''}`;
+  }
   return `Created a ${domain} profile`;
 }
 
@@ -44,8 +51,10 @@ export const createProfile = (spec: {
    * one. The route calls this the insert_item path.
    */
   asParticipantOf?: string;
-  /** Onboard through the seeded coordinator's org instead of the network service org. */
-  byCoordinator?: boolean;
+  /** Onboard as this coordinator, for their org, instead of the network service org. */
+  by?: OrgLogin;
+  /** Name it, for a journey with several profiles in one domain. Defaults to the domain. */
+  called?: string;
 }) =>
   step({
     // Named for the domain it acts as. blue_dot declares provider and
@@ -80,9 +89,11 @@ export const createProfile = (spec: {
       // domain the spec pinned: the two diverging is how a provider
       // profile got built out of the seeker schema.
       const { itemType, itemSchema } = target.schemaFor(spec.as);
+      const name = spec.called ?? spec.as;
+      const seed = requireState(state, 'seed');
 
       const itemState = {
-        ...buildItemState(itemSchema as never, requireState(state, 'seed')),
+        ...buildItemState(itemSchema as never, spec.called ? `${seed}-${slug(name)}` : seed),
         // Keep the item's own age consistent with the one consent is
         // recorded against, and adult either way: the schema permits a
         // minimum of 1, and a minor stays draft under the guardian gate
@@ -110,16 +121,14 @@ export const createProfile = (spec: {
             `this journey has not created one.`,
         );
       }
-      const email = existing?.email ?? journeyEmail(`journey-${spec.as}`, requireState(state, 'seed'));
+      const email = existing?.email ?? journeyEmail(`journey-${slug(name)}`, seed);
 
       const res = await ctx.http(`${ctx.endpoints.signalsApi}/api/v1/admin/participant`, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
-          ...(spec.byCoordinator
-            ? {
-                authorization: `Bearer ${await requireContext(auth.coordinator, 'a seeded coordinator').token()}`,
-              }
+          ...(spec.by
+            ? { authorization: `Bearer ${await orgLogin(ctx, spec.by).token()}` }
             : {
                 authorization: `Bearer ${await auth.serviceToken()}`,
                 'x-acting-org-id': auth.actingOrgId,
@@ -162,7 +171,7 @@ export const createProfile = (spec: {
       // (accept, reveal) need the owner, and the email is who mail goes to.
       state.profiles = {
         ...state.profiles,
-        [spec.as]: { key, itemState, email, userId: created.user_id ?? '' },
+        [name]: { key, itemState, email, userId: created.user_id ?? '' },
       };
     },
   });
