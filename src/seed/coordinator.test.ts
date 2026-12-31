@@ -5,7 +5,9 @@ import {
   coordinatorSql,
   organisationDid,
   organisationSql,
+  ownAccountSql,
   seedOrganisations,
+  sharedLoginSql,
   type OrganisationDeps,
 } from './coordinator.js';
 import type { KeycloakAdmin } from '../env/keycloak_setup.js';
@@ -13,7 +15,7 @@ import type { KeycloakAdmin } from '../env/keycloak_setup.js';
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const PERSON = { username: 'someone', email: 'someone@bluedots.test', name: "Some O'One" };
 
-/** Each insert answers the next uuid: parent org 1, its coordinators 2 and 3, child org 4, its coordinator 5. */
+/** Each insert answers the next uuid: parent org 1, its owner's account 2, its coordinators 3 and 4, child org 5, its coordinator 6. */
 function fakeDeps(opts: { insert?: () => string; tree?: () => Promise<string> } = {}) {
   const grants: URLSearchParams[] = [];
   const execs: { service: string; command: readonly string[] }[] = [];
@@ -32,6 +34,7 @@ function fakeDeps(opts: { insert?: () => string; tree?: () => Promise<string> } 
   const deps: OrganisationDeps = {
     exec: async (service, command) => {
       execs.push({ service, command });
+      if (service === 'postgres' && command.at(-1)!.includes('user_identities')) return '';
       if (service === 'postgres') return opts.insert?.() ?? `${uuid(++inserted)}\n`;
       return command.some((c) => c.includes('org_tree')) ? (opts.tree?.() ?? '') : '';
     },
@@ -70,6 +73,15 @@ describe('the SQL', () => {
   });
 });
 
+describe("the owner's own account", () => {
+  test("sits on the owner's contact and carries the organisation's name", () => {
+    const sql = ownAccountSql({ slug: 's' }, uuid(1), 'seeker');
+
+    expect(sql).toContain("'coordinator', owner.contact_id, org.id, 'active', 's-owner'");
+    expect(sql).toContain('owner.id = org.org_owner');
+  });
+});
+
 describe('seedOrganisations', () => {
   test("puts aggregator-dpg's own ids on each login, and no coordinator id on an owner", async () => {
     const { deps, users } = fakeDeps();
@@ -77,13 +89,28 @@ describe('seedOrganisations', () => {
     const out = await seedOrganisations(deps);
 
     const attributes = Object.fromEntries(users.map((u) => [u.username, u.attributes]));
-    expect(attributes['journey-owner']).toEqual({ org_id: uuid(1), roles: [OWNER_ROLE] });
-    expect(attributes['journey-coordinator']).toMatchObject({ org_id: uuid(1), user_id: uuid(2), roles: [COORDINATOR_ROLE] });
-    expect(attributes['journey-second-coordinator']).toMatchObject({ org_id: uuid(1), user_id: uuid(3) });
-    expect(attributes['journey-child-owner']).toEqual({ org_id: uuid(4), roles: [OWNER_ROLE] });
-    expect(attributes['journey-child-coordinator']).toMatchObject({ org_id: uuid(4), user_id: uuid(5) });
-    expect(out.second_coordinator).toMatchObject({ orgId: uuid(1), coordinatorId: uuid(3) });
+    expect(attributes['journey-owner']).toEqual({
+      org_id: uuid(1),
+      roles: [OWNER_ROLE, `acting:${uuid(2)}:${COORDINATOR_ROLE}`],
+    });
+    expect(attributes['journey-coordinator']).toMatchObject({ org_id: uuid(1), user_id: uuid(3), roles: [COORDINATOR_ROLE] });
+    expect(attributes['journey-second-coordinator']).toMatchObject({ org_id: uuid(1), user_id: uuid(4) });
+    expect(attributes['journey-child-owner']).toEqual({ org_id: uuid(5), roles: [OWNER_ROLE] });
+    expect(attributes['journey-child-coordinator']).toMatchObject({ org_id: uuid(5), user_id: uuid(6) });
+    expect(out.second_coordinator).toMatchObject({ orgId: uuid(1), coordinatorId: uuid(4) });
     expect(out.owner.coordinatorId).toBeUndefined();
+  });
+
+  test("gives the parent's owner a second account on the same login", async () => {
+    const { deps, execs } = fakeDeps();
+
+    const out = await seedOrganisations(deps);
+
+    expect(out.owner_as_coordinator).toMatchObject({ orgId: uuid(1), coordinatorId: uuid(2), namesAccount: true });
+    expect(await out.owner_as_coordinator.token()).toBe(await out.owner.token());
+    // kc-1 is the owner, the first login created.
+    const linked = execs.filter((e) => e.command.at(-1)!.includes('user_identities'));
+    expect(linked.map((e) => e.command.at(-1))).toEqual([sharedLoginSql(uuid(2), 'kc-1')]);
   });
 
   test('puts the child under the parent and waits for the permission check to know both', async () => {
@@ -93,7 +120,7 @@ describe('seedOrganisations', () => {
 
     const child = execs.find((e) => e.command.at(-1)!.includes("'journey-child-org'"))!;
     expect(child.command.at(-1)).toContain(`'${uuid(1)}'::uuid`);
-    expect(execs.at(-1)!.command.slice(-3)).toEqual(['http://opa:8181/v1/data/org_tree', uuid(1), uuid(4)]);
+    expect(execs.at(-1)!.command.slice(-3)).toEqual(['http://opa:8181/v1/data/org_tree', uuid(1), uuid(5)]);
   });
 
   test('reuses a login token until it nears expiry', async () => {

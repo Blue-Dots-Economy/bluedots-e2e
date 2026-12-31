@@ -1,7 +1,7 @@
 import { step, type StepContext } from '../../journey/define_journey.js';
 import { requireContext, requireState } from '../../journey/state.js';
 import type { OrgLogin } from '../../seed/coordinator.js';
-import { LOGIN_NAMES, orgLogin } from '../actors/org_login.js';
+import { LOGIN_NAMES, orgLogin, orgLoginHeaders } from '../actors/org_login.js';
 
 /**
  * What a login reaches, by the names the journey gave its profiles.
@@ -28,10 +28,13 @@ const reachLabel = (spec: Reach, what: string) => {
 
 type Answer = { status: number; raw: string; body: Record<string, unknown> };
 
-async function read(ctx: StepContext, login: OrgLogin, url: string): Promise<Answer> {
-  const res = await ctx.http(url, {
-    headers: { authorization: `Bearer ${await orgLogin(ctx, login).token()}` },
-  });
+async function read(
+  ctx: StepContext,
+  login: OrgLogin,
+  url: string,
+  extra: Record<string, string> = {},
+): Promise<Answer> {
+  const res = await ctx.http(url, { headers: { ...(await orgLoginHeaders(ctx, login)), ...extra } });
   const raw = await res.text();
   let body: Record<string, unknown> = {};
   try {
@@ -43,9 +46,9 @@ async function read(ctx: StepContext, login: OrgLogin, url: string): Promise<Ans
 }
 
 /** The refusal must be exactly this one: a 503 or a 403 would hide the record too, for another reason. */
-function assertRefused(who: string, what: string, got: Answer, code: unknown, want: string): void {
-  if (got.status === 404 && code === want) return;
-  throw new Error(`STEP_FAILED: ${who} asking for ${what} should get 404 ${want}, got ${got.status} ${got.raw}`);
+function assertRefused(who: string, what: string, got: Answer, code: unknown, want: string, status = 404): void {
+  if (got.status === status && code === want) return;
+  throw new Error(`STEP_FAILED: ${who} asking for ${what} should get ${status} ${want}, got ${got.status} ${got.raw}`);
 }
 
 /** Exactly the seen ids, of all those named, are in the list. */
@@ -165,6 +168,26 @@ export const expectVerificationReached = (spec: Reach) =>
         const { id, got } = await screen(name);
         const error = got.body.error as { code?: string } | undefined;
         assertRefused(who, `the verification screen of ${id}`, got, error?.code, 'NOT_FOUND');
+      }
+    },
+  });
+
+/**
+ * A login may work only as an account its token lists. Naming anyone else's is
+ * refused as a whole, 403, even for a profile the login reaches without naming
+ * an account: it must not fall back to the login's own reach.
+ */
+export const expectAccountRefused = (spec: { by: OrgLogin; naming: OrgLogin; profile: string }) =>
+  step({
+    label: `${LOGIN_NAMES[spec.by]} may not work as ${LOGIN_NAMES[spec.naming].replace(/^The/, 'the')}`,
+    run: async (ctx: StepContext) => {
+      const { coordinatorId } = orgLogin(ctx, spec.naming);
+      const naming = { 'x-acting-coordinator-id': requireContext(coordinatorId, 'a coordinator account to name') };
+      const items = `${ctx.endpoints.signalsApi}/api/v1/items`;
+      const { id } = profileNamed(ctx, spec.profile).key;
+      for (const url of [`${items}?${new URLSearchParams({ item_id: id })}`, `${items}/${encodeURIComponent(id)}`]) {
+        const got = await read(ctx, spec.by, url, naming);
+        assertRefused(LOGIN_NAMES[spec.by], `profile ${id}`, got, got.body.code, 'ACTING_COORDINATOR_NOT_GRANTED', 403);
       }
     },
   });

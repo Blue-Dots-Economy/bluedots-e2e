@@ -11,6 +11,8 @@ export type OrgLogin =
   | 'coordinator'
   | 'second_coordinator'
   | 'owner'
+  /** The owner's login again, working as that person's own coordinator account. */
+  | 'owner_as_coordinator'
   | 'child_coordinator'
   | 'child_owner';
 
@@ -22,7 +24,7 @@ type Person = { username: string; email: string; name: string };
 type Organisation = {
   slug: string;
   name: string;
-  owner: Person & { login: OrgLogin };
+  owner: Person & { login: OrgLogin; asCoordinator?: OrgLogin };
   coordinators: readonly (Person & { login: OrgLogin })[];
 };
 
@@ -35,7 +37,7 @@ const person = (username: string, name: string): Person => ({
 const PARENT: Organisation = {
   slug: 'journey-org',
   name: 'Journey Organisation',
-  owner: { login: 'owner', ...person('journey-owner', 'Journey Owner') },
+  owner: { login: 'owner', asCoordinator: 'owner_as_coordinator', ...person('journey-owner', 'Journey Owner') },
   coordinators: [
     { login: 'coordinator', ...person('journey-coordinator', 'Journey Coordinator') },
     { login: 'second_coordinator', ...person('journey-second-coordinator', 'Journey Second Coordinator') },
@@ -58,6 +60,8 @@ export type OrgLoginAccess = {
   orgId: string;
   /** aggregator-dpg's `users.id`; absent for an owner, whose token names no coordinator. */
   coordinatorId?: string;
+  /** The token does not say it is for `coordinatorId`, so each call must name it. */
+  namesAccount?: true;
 };
 
 export type OrgLogins = Record<OrgLogin, OrgLoginAccess>;
@@ -120,6 +124,31 @@ FROM cc
 RETURNING id;`;
 }
 
+/**
+ * The SQL that creates an organisation owner's own coordinator account, as
+ * aggregator-dpg's "Add myself to my team" does: a second users row on the
+ * owner's contact, carrying the organisation's name.
+ *
+ * @returns SQL answering one row, the account's user id.
+ */
+export function ownAccountSql(org: Pick<Organisation, 'slug'>, orgId: string, domain: string): string {
+  return `INSERT INTO users (user_type, contact_id, org_id, status, signalstack_org_slug,
+                   signalstack_org_name, serves, profile, created_by, updated_by)
+SELECT 'coordinator', owner.contact_id, org.id, 'active', ${literal(`${org.slug}-owner`)},
+       org.name, ARRAY[${literal(domain)}], '{}'::jsonb, owner.id::text, owner.id::text
+FROM organisations org JOIN users owner ON owner.id = org.org_owner
+WHERE org.id = ${literal(orgId)}::uuid
+RETURNING id;`;
+}
+
+/** The SQL that links both accounts of the account's person to one Keycloak login. */
+export function sharedLoginSql(accountId: string, subject: string): string {
+  return `INSERT INTO user_identities (user_id, user_type, provider, subject)
+SELECT u.id, u.user_type, 'keycloak', ${literal(subject)}
+FROM users u JOIN users account ON account.contact_id = u.contact_id
+WHERE account.id = ${literal(accountId)}::uuid;`;
+}
+
 const DID_GENERATE = [
   'const [url, body] = process.argv.slice(1);',
   "fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body })",
@@ -149,7 +178,8 @@ const WAIT_FOR_ORG_TREE = [
 
 /**
  * Create the organisations journeys act for: a parent with an owner and two
- * coordinators, and a child under it with an owner and one coordinator. Each
+ * coordinators, and a child under it with an owner and one coordinator. The
+ * parent's owner also has their own coordinator account on the same login. Each
  * is a row in aggregator-dpg's own database and a Keycloak login. Signals
  * needs no copy: the ids it stores are these. Returns once the permission
  * check has loaded an org tree that lists both, since until then it can answer
@@ -160,12 +190,12 @@ const WAIT_FOR_ORG_TREE = [
  * @throws Error naming the step that failed.
  */
 export async function seedOrganisations(deps: OrganisationDeps): Promise<OrgLogins> {
+  const psql = (sql: string) =>
+    deps.exec('postgres', [
+      'psql', '-U', 'postgres', '-d', AGGREGATOR_DB, '-v', 'ON_ERROR_STOP=1', '-qtAc', sql,
+    ]);
   const insertedId = async (what: string, sql: string): Promise<string> => {
-    const id = (
-      await deps.exec('postgres', [
-        'psql', '-U', 'postgres', '-d', AGGREGATOR_DB, '-v', 'ON_ERROR_STOP=1', '-qtAc', sql,
-      ])
-    ).trim();
+    const id = (await psql(sql)).trim();
     if (!/^[0-9a-f-]{36}$/i.test(id)) {
       throw new Error(`SEED_FAILED: the ${what} insert returned ${JSON.stringify(id)}`);
     }
@@ -194,7 +224,7 @@ export async function seedOrganisations(deps: OrganisationDeps): Promise<OrgLogi
     );
     // One grant now, so a login problem fails the boot rather than a journey.
     await token();
-    return token;
+    return { token, keycloakId };
   };
 
   const logins: Partial<OrgLogins> = {};
@@ -203,22 +233,35 @@ export async function seedOrganisations(deps: OrganisationDeps): Promise<OrgLogi
     // No user_id: Signals limits a token that names a coordinator to that
     // coordinator, and gives the whole organisation only to one that names
     // none and carries an owner role.
-    logins[org.owner.login] = {
-      orgId,
-      token: await logIn(org.owner, { org_id: orgId, roles: [OWNER_ROLE] }),
-    };
+    const { asCoordinator } = org.owner;
+    const accountId = asCoordinator
+      ? await insertedId(`${org.slug} owner's account`, ownAccountSql(org, orgId, deps.domain))
+      : undefined;
+    // The roles of the owner's own account go beside the owner's, tagged with
+    // the account, as aggregator-dpg writes them on a login with both.
+    const { token, keycloakId } = await logIn(org.owner, {
+      org_id: orgId,
+      roles: [OWNER_ROLE, ...(accountId ? [`acting:${accountId}:${COORDINATOR_ROLE}`] : [])],
+    });
+    logins[org.owner.login] = { orgId, token };
+    if (asCoordinator && accountId) {
+      await psql(sharedLoginSql(accountId, keycloakId));
+      logins[asCoordinator] = { orgId, token, coordinatorId: accountId, namesAccount: true };
+    }
     for (const who of org.coordinators) {
       const coordinatorId = await insertedId(who.username, coordinatorSql(who, orgId, deps.domain));
       logins[who.login] = {
         orgId,
         coordinatorId,
-        token: await logIn(who, {
-          user_id: coordinatorId,
-          org_id: orgId,
-          decision_made: 'approved',
-          aggregator_type: deps.domain,
-          roles: [COORDINATOR_ROLE],
-        }),
+        token: (
+          await logIn(who, {
+            user_id: coordinatorId,
+            org_id: orgId,
+            decision_made: 'approved',
+            aggregator_type: deps.domain,
+            roles: [COORDINATOR_ROLE],
+          })
+        ).token,
       };
     }
     return orgId;
