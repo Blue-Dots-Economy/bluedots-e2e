@@ -69,12 +69,11 @@ describe('signals-dpg contract', () => {
   });
 
   test('the removed item and action routes are gone from the spec', () => {
+    // `/item/lifecycle`, `/action/update-status` and `/action/fetch` are back
+    // for the voice bots until 28 March 2027; no journey calls them.
     type Removed =
       | '/api/v1/item/create'
       | '/api/v1/item/fetch'
-      | '/api/v1/item/lifecycle'
-      | '/api/v1/action/update-status'
-      | '/api/v1/action/fetch'
       | '/api/v1/action/{id}/contact-details';
     expectTypeOf<Extract<Removed, keyof SignalsPaths>>().toBeNever();
   });
