@@ -3,7 +3,7 @@ import { requireContext, requireState } from '../../journey/state.js';
 import type { JourneyState } from '../../journey/state.js';
 import { buildUpsertBody, extractItemKey, ADULT_AGE } from '../request_bodies.js';
 import type { OrgLogin } from '../../seed/coordinator.js';
-import { LOGIN_NAMES, orgLogin } from './org_login.js';
+import { LOGIN_NAMES, orgLoginHeaders } from './org_login.js';
 import { buildItemState } from '../../fixtures/item_state.js';
 import { journeyEmail } from '../../fixtures/email.js';
 import { captureBaseline } from '../../awaiters/ingest.js';
@@ -128,7 +128,7 @@ export const createProfile = (spec: {
         headers: {
           'content-type': 'application/json',
           ...(spec.by
-            ? { authorization: `Bearer ${await orgLogin(ctx, spec.by).token()}` }
+            ? await orgLoginHeaders(ctx, spec.by)
             : {
                 authorization: `Bearer ${await auth.serviceToken()}`,
                 'x-acting-org-id': auth.actingOrgId,

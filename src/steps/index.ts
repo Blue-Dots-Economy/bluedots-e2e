@@ -58,6 +58,7 @@ export {
   expectRequiredVerifiedCount,
 } from './projections/verification_details.js';
 export {
+  expectAccountRefused,
   expectConnectionsReached,
   expectProfilesReached,
   expectVerificationReached,

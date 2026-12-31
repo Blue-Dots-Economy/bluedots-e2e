@@ -116,7 +116,8 @@ a signed record only from the organisation that onboarded the profile.
 
 Every run seeds two organisations in aggregator-dpg's own database, one under
 the other (`src/seed/coordinator.ts`): the parent with an owner and two
-coordinators, the child with an owner and one. Each has a Keycloak login on
+coordinators, the child with an owner and one. The parent's owner also has
+their own coordinator account on the same login. Each has a Keycloak login on
 `aggregator-portal`, and the parent has its DID in Sunbird RC. Signals needs no
 copy: a profile stores aggregator-dpg's organisation and coordinator ids. A
 step names the login it acts as (`createProfile({ as, by })`,
@@ -127,9 +128,16 @@ aggregator-dpg serves: its access policy, role catalogue and org tree. The one
 stand-in is how OPA signs in to fetch it, which needs https; see
 `src/env/compose/permission_services.ts`.
 
-The harness itself writes the owner's `org_id` on the login, forwards the
-user's token to Signals and makes the move call. So J31 to J33 prove Signals'
-access rules, not the portal's screens.
+| Journey | Who sees a profile |
+| --- | --- |
+| J31 | A coordinator sees only their own; the organisation owner sees every one |
+| J32 | A moved profile and its connections follow the new coordinator |
+| J33 | A parent organisation's owner sees the child organisation's, not the other way round |
+| J34 | An owner who names their own coordinator account sees only that account's |
+
+The harness itself writes the owner's `org_id` and roles on the login, forwards
+the user's token to Signals, names the account an owner works as and makes the
+move call. So J31 to J34 prove Signals' access rules, not the portal's screens.
 
 Two guards run before the stack boots, both for ways the overlay has
 actually gone wrong. `assertCoversBaseServices` catches a service the base

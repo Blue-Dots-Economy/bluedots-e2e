@@ -3,6 +3,7 @@ import type { StepContext } from '../../journey/define_journey.js';
 import type { OrgLogins } from '../../seed/coordinator.js';
 import { moveProfile } from '../actors/move_profile.js';
 import {
+  expectAccountRefused,
   expectConnectionsReached,
   expectProfilesReached,
   expectVerificationReached,
@@ -42,6 +43,7 @@ function ctx(replies: Record<string, Reply>) {
         coordinator: login('coordinator', 'crd-1'),
         second_coordinator: login('second', 'crd-2'),
         owner: login('owner'),
+        owner_as_coordinator: { ...login('owner', 'crd-own'), namesAccount: true },
         child_coordinator: login('child', 'crd-3'),
         child_owner: login('child-owner'),
       } satisfies OrgLogins,
@@ -86,6 +88,42 @@ describe('expectProfilesReached', () => {
     const { context } = ctx({ ...good, ...change });
 
     await expect(expectProfilesReached(spec).run(context)).rejects.toThrow(message);
+  });
+});
+
+describe('an owner working as their own coordinator account', () => {
+  const replies: Record<string, Reply> = {
+    '/api/v1/items?item_id=itm_1': { body: { data: [{ item_id: 'itm_1' }] } },
+    '/api/v1/items/itm_1': { body: { item_id: 'itm_1' } },
+  };
+  const named = (call: { init?: RequestInit }) =>
+    (call.init?.headers as Record<string, string>)['x-acting-coordinator-id'];
+
+  test('names the account on every call, and the owner names none', async () => {
+    const { context, calls } = ctx(replies);
+
+    await expectProfilesReached({ by: 'owner_as_coordinator', sees: ['mine'] }).run(context);
+    await expectProfilesReached({ by: 'owner', sees: ['mine'] }).run(context);
+
+    expect(calls.map(named)).toEqual(['crd-own', 'crd-own', undefined, undefined]);
+  });
+
+  const refused: Reply = { status: 403, body: { code: 'ACTING_COORDINATOR_NOT_GRANTED' } };
+  const refusal = expectAccountRefused({ by: 'owner', naming: 'coordinator', profile: 'mine' });
+
+  test("wants a 403 on the list and the read when a colleague's account is named", async () => {
+    const { context, calls } = ctx({ '/api/v1/items?item_id=itm_1': refused, '/api/v1/items/itm_1': refused });
+
+    await refusal.run(context);
+
+    expect(calls.map(named)).toEqual(['crd-1', 'crd-1']);
+  });
+
+  test('fails when either still answers', async () => {
+    await expect(refusal.run(ctx({ ...replies, '/api/v1/items/itm_1': refused }).context)).rejects.toThrow(/got 200/);
+    await expect(
+      refusal.run(ctx({ ...replies, '/api/v1/items?item_id=itm_1': refused }).context),
+    ).rejects.toThrow(/403 ACTING_COORDINATOR_NOT_GRANTED, got 200/);
   });
 });
 

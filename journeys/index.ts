@@ -27,6 +27,7 @@ import { aCoordinatorOnboardsForTheirOrganisation } from './onboarding/a_coordin
 import { aCoordinatorSeesOnlyTheirOwnProfiles } from './onboarding/a_coordinator_sees_only_their_own_profiles.js';
 import { aMovedProfileFollowsItsNewCoordinator } from './onboarding/a_moved_profile_follows_its_new_coordinator.js';
 import { aParentOrganisationSeesItsChild } from './onboarding/a_parent_organisation_sees_its_child.js';
+import { anOwnerWorksAsACoordinator } from './onboarding/an_owner_works_as_a_coordinator.js';
 import { aRequestHidesContactDetailsUntilAccepted } from './connections/a_request_hides_contact_details_until_accepted.js';
 import { anAcceptedRequestRevealsContactDetails } from './connections/an_accepted_request_reveals_contact_details.js';
 import { verifiedProfileIsFindable } from './verification/verified_profile_is_findable.js';
@@ -63,6 +64,7 @@ export const ALL_JOURNEYS: readonly RunnableJourney[] = [
   aCoordinatorSeesOnlyTheirOwnProfiles,
   aMovedProfileFollowsItsNewCoordinator,
   aParentOrganisationSeesItsChild,
+  anOwnerWorksAsACoordinator,
   // consent-and-data-disclosure
   profileWithoutConsentStaysHidden,
   consentIsRecordedReadAndWithdrawn,
