@@ -13,9 +13,8 @@ type Client = { clientId?: string; [k: string]: unknown };
  *   calls Signals as aggregator-dpg.
  * - on the aggregator portal client, the two mappers a forwarded coordinator
  *   token needs: a `signals-api` audience and `signals_acting_orgs` from the
- *   user's `signalstack_org_id` (the token-forwarding design, step A1). The
- *   deployed realm gets them from bluedots-automation; aggregator-dpg's
- *   local export does not carry them yet.
+ *   user's `org_id`, as bluedots-automation's realm and aggregator-dpg's
+ *   current export both map them. Added only to an export without them.
  * - the direct access grant on that client, so a journey can sign a
  *   coordinator in without a browser. The token it gets carries the same
  *   claims a browser login would.
@@ -81,7 +80,7 @@ export function addHarnessAccess(
       protocol: 'openid-connect',
       protocolMapper: 'oidc-usermodel-attribute-mapper',
       config: {
-        'user.attribute': 'signalstack_org_id',
+        'user.attribute': 'org_id',
         'claim.name': ACTING_ORGS_CLAIM,
         'jsonType.label': 'String',
         'id.token.claim': 'false',

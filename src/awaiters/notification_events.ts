@@ -1,3 +1,5 @@
+import { createHmac } from 'node:crypto';
+
 /**
  * What notification-service recorded about the events it accepted.
  *
@@ -17,8 +19,12 @@ export type NotificationEvents = {
   eventsFor: (email: string) => Promise<RecordedEvent[] | null>;
 };
 
-/** SQL string literal. The addresses are generated, but a value is never SQL. */
-const literal = (s: string) => `'${s.replaceAll("'", "''")}'`;
+/**
+ * How notification-service stores an email address: a keyed hash of it in
+ * lower case, never the address (its lib/audit/recipient.ts).
+ */
+const storedHash = (email: string, key: string) =>
+  `hmac-sha256:${createHmac('sha256', key).update(email.trim().toLowerCase()).digest('hex')}`;
 
 /**
  * Read through the compose stack's own notification-postgres, by service
@@ -27,13 +33,15 @@ const literal = (s: string) => `'${s.replaceAll("'", "''")}'`;
  */
 export function createNotificationEvents(deps: {
   exec: (service: string, cmd: readonly string[]) => Promise<string>;
+  /** notification-service's NS_RECIPIENT_HASH_KEY. */
+  recipientHashKey: string;
 }): NotificationEvents {
   return {
     async eventsFor(email) {
       // One row per line, "event_type|domain"; psql -A prints NULL as empty.
       const sql =
         `select event_type || '|' || coalesce(domain, '') from notification_event ` +
-        `where payload->'to'->>'email' = ${literal(email)} and event_type is not null ` +
+        `where payload->'to'->'email'->>'hash' = '${storedHash(email, deps.recipientHashKey)}' and event_type is not null ` +
         `order by created_at`;
       try {
         const out = await deps.exec('notification-postgres', [

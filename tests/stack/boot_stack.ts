@@ -13,7 +13,7 @@ import {
 import { aggregatorRoot, schemasRoot, signalsDpgRoot } from '../../src/config/paths.js';
 import { resolveTarget } from '../../src/targets/target_discovery.js';
 import { buildFeatureConfig, VERIFIED_DOMAIN } from '../../src/env/feature_config.js';
-import { seedCoordinator, type CoordinatorSeed } from '../../src/seed/coordinator.js';
+import { seedOrganisations } from '../../src/seed/coordinator.js';
 import {
   buildTargetSchemas,
   type NetworkConfig,
@@ -223,23 +223,18 @@ async function seedBootedStack(
   // until the first discover request.
   await grantSearchCallerKey({ exec: (svc, cmd) => provider.exec(svc, cmd) });
 
-  const coordinator: CoordinatorSeed = await seedCoordinator({
-        exec: (svc, cmd) => provider.exec(svc, cmd),
-        admin,
-        http: fetch,
-        realm: stackEnv.KEYCLOAK_REALM!,
-        domain: target.domains.includes(VERIFIED_DOMAIN) ? VERIFIED_DOMAIN : target.domains[0]!,
-        signals: {
-          baseUrl: env.endpoints.signalsApi,
-          token: serviceTokens.token,
-          actingOrgId: serviceOrg.orgId,
-        },
-        keycloak: {
-          baseUrl: env.endpoints.keycloak,
-          clientId: AGGREGATOR_PORTAL_CLIENT_ID,
-          clientSecret: stackEnv.AGGREGATOR_PORTAL_SECRET!,
-        },
-      });
+  const orgLogins = await seedOrganisations({
+    exec: (svc, cmd) => provider.exec(svc, cmd),
+    admin,
+    http: fetch,
+    realm: stackEnv.KEYCLOAK_REALM!,
+    domain: target.domains.includes(VERIFIED_DOMAIN) ? VERIFIED_DOMAIN : target.domains[0]!,
+    keycloak: {
+      baseUrl: env.endpoints.keycloak,
+      clientId: AGGREGATOR_PORTAL_CLIENT_ID,
+      clientSecret: stackEnv.AGGREGATOR_PORTAL_SECRET!,
+    },
+  });
 
   const probe = createIngestProbe({
     redisUrl: env.endpoints.redisUrl,
@@ -251,6 +246,7 @@ async function seedBootedStack(
   // The event types it recorded, from its own database through compose.
   const notificationEvents = createNotificationEvents({
     exec: (svc, cmd) => provider.exec(svc, cmd),
+    recipientHashKey: stackEnv.NS_RECIPIENT_HASH_KEY!,
   });
   // Lets a step act AS a participant rather than as the service caller, on
   // the routes that act only for the person `request.user.id` names (consent,
@@ -285,7 +281,8 @@ async function seedBootedStack(
         serviceToken: serviceTokens.token,
         searchApiKey: seeded.searchApiKey,
         actingOrgId: serviceOrg.orgId,
-        coordinator: { token: coordinator.token, orgId: coordinator.signalsOrgId },
+        coordinator: orgLogins.coordinator,
+        orgLogins,
         participantToken: seeded.participant.token,
       },
     },

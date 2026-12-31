@@ -56,6 +56,12 @@ export type StepContext = {
      * check. Present only where the stack forwards tokens.
      */
     coordinator?: { token: () => Promise<string>; orgId: string };
+    /**
+     * Every login of the seeded organisations, the coordinator above among
+     * them: a second coordinator and the owner of the same organisation, and
+     * the coordinator and owner of an organisation under it.
+     */
+    orgLogins?: import('../seed/coordinator.js').OrgLogins;
     /** A seeded service key; signals-search accepts only `x-api-key`. */
     searchApiKey: string;
     /** The harness's own network_service org, sent as `x-acting-org-id`. */

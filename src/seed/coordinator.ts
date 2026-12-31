@@ -1,33 +1,73 @@
 import { randomUUID } from 'node:crypto';
 import type { KeycloakAdmin } from '../env/keycloak_setup.js';
-import { AGGREGATOR_DB, DID_HOST, SUNBIRD_URL } from '../env/compose/stack_env.js';
+import { AGGREGATOR_DB, DID_HOST, OPA_URL, SUNBIRD_URL } from '../env/compose/stack_env.js';
 import { createServiceTokenSource } from './token.js';
 
-const COORDINATOR = {
-  username: 'journey-coordinator',
-  email: 'journey-coordinator@bluedots.test',
-  name: 'Journey Coordinator',
-  slug: 'journey-coordinator',
-};
-const OWNER_EMAIL = 'journey-owner@bluedots.test';
+/**
+ * The logins a journey can act as. Two organisations, one under the other, so
+ * a journey can tell "same organisation" from "above" and "below" it.
+ */
+export type OrgLogin =
+  | 'coordinator'
+  | 'second_coordinator'
+  | 'owner'
+  | 'child_coordinator'
+  | 'child_owner';
 
-/** The role the stub permission check grants profile onboarding, view and reveal to. */
+/** Built-in roles of aggregator-dpg's catalogue, which its bundle gives the permission check. */
 export const COORDINATOR_ROLE = 'coordinator';
+export const OWNER_ROLE = 'org_admin';
 
-export type CoordinatorSeed = {
-  /** The coordinator's own Signals org, which onboards the profiles it can verify. */
-  signalsOrgId: string;
-  /** A current coordinator token from the aggregator-portal client. */
-  token: () => Promise<string>;
+type Person = { username: string; email: string; name: string };
+type Organisation = {
+  slug: string;
+  name: string;
+  owner: Person & { login: OrgLogin };
+  coordinators: readonly (Person & { login: OrgLogin })[];
 };
 
-export type CoordinatorDeps = {
+const person = (username: string, name: string): Person => ({
+  username,
+  name,
+  email: `${username}@bluedots.test`,
+});
+
+const PARENT: Organisation = {
+  slug: 'journey-org',
+  name: 'Journey Organisation',
+  owner: { login: 'owner', ...person('journey-owner', 'Journey Owner') },
+  coordinators: [
+    { login: 'coordinator', ...person('journey-coordinator', 'Journey Coordinator') },
+    { login: 'second_coordinator', ...person('journey-second-coordinator', 'Journey Second Coordinator') },
+  ],
+};
+
+const CHILD: Organisation = {
+  slug: 'journey-child-org',
+  name: 'Journey Child Organisation',
+  owner: { login: 'child_owner', ...person('journey-child-owner', 'Journey Child Owner') },
+  coordinators: [
+    { login: 'child_coordinator', ...person('journey-child-coordinator', 'Journey Child Coordinator') },
+  ],
+};
+
+export type OrgLoginAccess = {
+  /** A current token for this login from the aggregator-portal client. */
+  token: () => Promise<string>;
+  /** aggregator-dpg's `organisations.id`, which Signals stores on the profile. */
+  orgId: string;
+  /** aggregator-dpg's `users.id`; absent for an owner, whose token names no coordinator. */
+  coordinatorId?: string;
+};
+
+export type OrgLogins = Record<OrgLogin, OrgLoginAccess>;
+
+export type OrganisationDeps = {
   exec: (service: string, command: readonly string[]) => Promise<string>;
   admin: KeycloakAdmin;
   http: typeof fetch;
   realm: string;
   domain: string;
-  signals: { baseUrl: string; token: () => Promise<string>; actingOrgId: string };
   keycloak: { baseUrl: string; clientId: string; clientSecret: string };
 };
 
@@ -36,39 +76,48 @@ export function organisationDid(orgId: string): string {
   return `did:web:${DID_HOST.replace(':', '%3A')}:${orgId}`;
 }
 
+const literal = (v: string) => `'${v.replaceAll("'", "''")}'`;
+
 /**
- * The SQL that creates a coordinator in an active aggregator organisation.
+ * The SQL that creates an active aggregator organisation and its owner.
  *
- * @returns One row, `<organisation id>|<coordinator user id>`.
+ * @param parentId - The organisation above it; the network's own when null.
+ * @returns SQL answering one row, the organisation id.
  */
-export function coordinatorSql(domain: string): string {
-  const literal = (v: string) => `'${v.replaceAll("'", "''")}'`;
+export function organisationSql(org: Pick<Organisation, 'slug' | 'name' | 'owner'>, parentId: string | null): string {
+  const { email, name } = org.owner;
   return `WITH oc AS (
   INSERT INTO contact (id, email, name)
-  VALUES (contact_id_of(${literal(OWNER_EMAIL)}, NULL), ${literal(OWNER_EMAIL)}, 'Journey Owner')
+  VALUES (contact_id_of(${literal(email)}, NULL), ${literal(email)}, ${literal(name)})
   RETURNING id),
 ou AS (
   INSERT INTO users (user_type, contact_id, status, profile, created_by, updated_by)
   SELECT 'admin', oc.id, NULL, NULL, 'journey', 'journey' FROM oc
-  RETURNING id),
-org AS (
-  INSERT INTO organisations (slug, name, org_type, parent_id, org_owner, status)
-  SELECT 'journey-org', 'Journey Organisation', 'aggregator',
-         (SELECT id FROM organisations WHERE org_type = 'network_facilitator'), ou.id, 'active'
-  FROM ou
-  RETURNING id),
-cc AS (
-  INSERT INTO contact (id, email, name)
-  VALUES (contact_id_of(${literal(COORDINATOR.email)}, NULL), ${literal(COORDINATOR.email)}, ${literal(COORDINATOR.name)})
-  RETURNING id),
-cu AS (
-  INSERT INTO users (user_type, contact_id, org_id, status, signalstack_org_slug,
-                     signalstack_org_name, serves, profile, created_by, updated_by)
-  SELECT 'coordinator', cc.id, org.id, 'active', ${literal(COORDINATOR.slug)},
-         ${literal(COORDINATOR.name)}, ARRAY[${literal(domain)}], '{}'::jsonb, 'journey', 'journey'
-  FROM cc, org
   RETURNING id)
-SELECT org.id || '|' || cu.id FROM org, cu;`;
+INSERT INTO organisations (slug, name, org_type, parent_id, org_owner, status)
+SELECT ${literal(org.slug)}, ${literal(org.name)}, 'aggregator',
+       ${parentId ? `${literal(parentId)}::uuid` : "(SELECT id FROM organisations WHERE org_type = 'network_facilitator')"},
+       ou.id, 'active'
+FROM ou
+RETURNING id;`;
+}
+
+/**
+ * The SQL that creates an active coordinator in an organisation.
+ *
+ * @returns SQL answering one row, the coordinator's user id.
+ */
+export function coordinatorSql(who: Person, orgId: string, domain: string): string {
+  return `WITH cc AS (
+  INSERT INTO contact (id, email, name)
+  VALUES (contact_id_of(${literal(who.email)}, NULL), ${literal(who.email)}, ${literal(who.name)})
+  RETURNING id)
+INSERT INTO users (user_type, contact_id, org_id, status, signalstack_org_slug,
+                   signalstack_org_name, serves, profile, created_by, updated_by)
+SELECT 'coordinator', cc.id, ${literal(orgId)}::uuid, 'active', ${literal(who.username)},
+       ${literal(who.name)}, ARRAY[${literal(domain)}], '{}'::jsonb, 'journey', 'journey'
+FROM cc
+RETURNING id;`;
 }
 
 const DID_GENERATE = [
@@ -78,82 +127,118 @@ const DID_GENERATE = [
   '.catch((e) => { console.error(String(e)); process.exit(1); });',
 ].join('');
 
+/** Polls the permission check's org tree until it lists every id, or fails after 60 seconds. */
+const WAIT_FOR_ORG_TREE = [
+  'const [url, ...ids] = process.argv.slice(1);',
+  'const until = Date.now() + 60000;',
+  "let last = 'no answer';",
+  '(async () => {',
+  '  while (Date.now() < until) {',
+  '    try {',
+  '      const tree = (await (await fetch(url)).json()).result ?? {};',
+  '      const missing = ids.filter((id) => !tree[id]);',
+  '      if (missing.length === 0) return;',
+  "      last = 'missing ' + missing.join(', ');",
+  '    } catch (e) { last = String(e); }',
+  '    await new Promise((r) => setTimeout(r, 500));',
+  '  }',
+  "  console.error('org tree not loaded: ' + last);",
+  '  process.exit(1);',
+  '})();',
+].join('\n');
+
 /**
- * Create the coordinator a verification journey acts as: an active organisation and
- * coordinator in aggregator-dpg, its own Signals org, its Keycloak login, and the
- * organisation's DID in Sunbird RC.
+ * Create the organisations journeys act for: a parent with an owner and two
+ * coordinators, and a child under it with an owner and one coordinator. Each
+ * is a row in aggregator-dpg's own database and a Keycloak login. Signals
+ * needs no copy: the ids it stores are these. Returns once the permission
+ * check has loaded an org tree that lists both, since until then it can answer
+ * nothing about them.
+ *
+ * The parent also gets its DID in Sunbird RC, which verification signs with.
  *
  * @throws Error naming the step that failed.
  */
-export async function seedCoordinator(deps: CoordinatorDeps): Promise<CoordinatorSeed> {
-  const psql = (sql: string) =>
-    deps.exec('postgres', [
-      'psql', '-U', 'postgres', '-d', AGGREGATOR_DB, '-v', 'ON_ERROR_STOP=1', '-tAc', sql,
-    ]);
+export async function seedOrganisations(deps: OrganisationDeps): Promise<OrgLogins> {
+  const insertedId = async (what: string, sql: string): Promise<string> => {
+    const id = (
+      await deps.exec('postgres', [
+        'psql', '-U', 'postgres', '-d', AGGREGATOR_DB, '-v', 'ON_ERROR_STOP=1', '-qtAc', sql,
+      ])
+    ).trim();
+    if (!/^[0-9a-f-]{36}$/i.test(id)) {
+      throw new Error(`SEED_FAILED: the ${what} insert returned ${JSON.stringify(id)}`);
+    }
+    return id;
+  };
 
-  const row = (await psql(coordinatorSql(deps.domain))).trim();
-  const [orgId, userId] = row.split('|');
-  if (!orgId || !userId) {
-    throw new Error(`SEED_FAILED: the coordinator insert returned ${JSON.stringify(row)}`);
-  }
+  const logIn = async (who: Person, attributes: Record<string, string | string[]>) => {
+    const keycloakId = await deps.admin.createUser(deps.realm, {
+      username: who.username,
+      email: who.email,
+      firstName: 'Journey',
+      lastName: who.name.replace(/^Journey /, ''),
+      attributes,
+    });
+    const password = randomUUID();
+    await deps.admin.setPassword(deps.realm, keycloakId, password);
+    const { token } = createServiceTokenSource(
+      {
+        baseUrl: deps.keycloak.baseUrl,
+        realm: deps.realm,
+        clientId: deps.keycloak.clientId,
+        clientSecret: deps.keycloak.clientSecret,
+        user: { username: who.username, password },
+      },
+      deps.http,
+    );
+    // One grant now, so a login problem fails the boot rather than a journey.
+    await token();
+    return token;
+  };
 
-  const res = await deps.http(`${deps.signals.baseUrl}/api/v1/admin/aggregator/upsert`, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      authorization: `Bearer ${await deps.signals.token()}`,
-      'x-acting-org-id': deps.signals.actingOrgId,
-    },
-    body: JSON.stringify({
-      external_id: userId,
-      name: COORDINATOR.name,
-      slug: COORDINATOR.slug,
-      domains: [deps.domain],
-    }),
-  });
-  if (!res.ok) {
-    throw new Error(`SEED_FAILED: Signals aggregator upsert ${res.status} ${await res.text()}`);
-  }
-  const { org_id: signalsOrgId } = (await res.json()) as { org_id?: string };
-  if (!signalsOrgId) throw new Error('SEED_FAILED: the Signals aggregator upsert returned no org_id');
-  await psql(`UPDATE users SET signalstack_org_id = '${signalsOrgId.replaceAll("'", "''")}' WHERE id = '${userId}'`);
+  const logins: Partial<OrgLogins> = {};
+  const create = async (org: Organisation, parentId: string | null): Promise<string> => {
+    const orgId = await insertedId(org.slug, organisationSql(org, parentId));
+    // No user_id: Signals limits a token that names a coordinator to that
+    // coordinator, and gives the whole organisation only to one that names
+    // none and carries an owner role.
+    logins[org.owner.login] = {
+      orgId,
+      token: await logIn(org.owner, { org_id: orgId, roles: [OWNER_ROLE] }),
+    };
+    for (const who of org.coordinators) {
+      const coordinatorId = await insertedId(who.username, coordinatorSql(who, orgId, deps.domain));
+      logins[who.login] = {
+        orgId,
+        coordinatorId,
+        token: await logIn(who, {
+          user_id: coordinatorId,
+          org_id: orgId,
+          decision_made: 'approved',
+          aggregator_type: deps.domain,
+          roles: [COORDINATOR_ROLE],
+        }),
+      };
+    }
+    return orgId;
+  };
 
-  const keycloakId = await deps.admin.createUser(deps.realm, {
-    username: COORDINATOR.username,
-    email: COORDINATOR.email,
-    firstName: 'Journey',
-    lastName: 'Coordinator',
-    attributes: {
-      user_id: userId,
-      decision_made: 'approved',
-      aggregator_type: deps.domain,
-      signalstack_org_id: signalsOrgId,
-      roles: [COORDINATOR_ROLE],
-    },
-  });
-  const password = randomUUID();
-  await deps.admin.setPassword(deps.realm, keycloakId, password);
+  const parentId = await create(PARENT, null);
+  const childId = await create(CHILD, parentId);
 
-  const did = organisationDid(orgId);
   await deps.exec('aggregator-api', [
     'node', '-e', DID_GENERATE,
     `${SUNBIRD_URL}/did/generate`,
     JSON.stringify({
-      content: [{ method: 'web', id: did, alsoKnownAs: [`bluedots-org:${orgId}`], services: [] }],
+      content: [
+        { method: 'web', id: organisationDid(parentId), alsoKnownAs: [`bluedots-org:${parentId}`], services: [] },
+      ],
     }),
   ]);
+  await deps.exec('aggregator-api', [
+    'node', '-e', WAIT_FOR_ORG_TREE, `${OPA_URL}/v1/data/org_tree`, parentId, childId,
+  ]);
 
-  const { token } = createServiceTokenSource(
-    {
-      baseUrl: deps.keycloak.baseUrl,
-      realm: deps.realm,
-      clientId: deps.keycloak.clientId,
-      clientSecret: deps.keycloak.clientSecret,
-      user: { username: COORDINATOR.username, password },
-    },
-    deps.http,
-  );
-  await token();
-
-  return { signalsOrgId, token };
+  return logins as OrgLogins;
 }

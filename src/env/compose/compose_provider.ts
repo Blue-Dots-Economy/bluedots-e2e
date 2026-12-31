@@ -116,8 +116,7 @@ export class ComposeProvider implements EnvironmentProvider {
 
     // Mount the real file rather than writing a copy: the container then
     // runs exactly the module the tests import, so the two cannot drift.
-    // Always mounted: the permission stub runs on every path, and the stub
-    // embedder when chosen.
+    // Mounted only when the stub embedder is chosen.
     const stubDir = fileURLToPath(new URL('../../fixtures', import.meta.url));
 
     // Fail before boot: Docker turns a missing bind source into an empty

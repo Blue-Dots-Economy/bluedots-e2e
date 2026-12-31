@@ -110,12 +110,22 @@ target's `consent.json` needs no change here.
 Profile verification runs through aggregator-api the way a coordinator's Verify
 click does. Where the target serves a `seeker` domain, the harness stages a
 `config.json` beside network.json that turns verification on for it, with the
-seeker schema's required fields as the fields to check. It then seeds one
-coordinator: an active organisation and coordinator row in aggregator-dpg's own
-database, the coordinator's Signals org, a Keycloak login on `aggregator-portal`,
-and the organisation's DID in Sunbird RC. A verification journey onboards its
-profile through that coordinator's org, because Signals accepts a signed record
-only from the organisation that onboarded the profile.
+seeker schema's required fields as the fields to check. A verification
+journey onboards its profile as the seeded coordinator, because Signals accepts
+a signed record only from the organisation that onboarded the profile.
+
+Every run seeds two organisations in aggregator-dpg's own database, one under
+the other (`src/seed/coordinator.ts`): the parent with an owner and two
+coordinators, the child with an owner and one. Each has a Keycloak login on
+`aggregator-portal`, and the parent has its DID in Sunbird RC. Signals needs no
+copy: a profile stores aggregator-dpg's organisation and coordinator ids. A
+step names the login it acts as (`createProfile({ as, by })`,
+`expectProfilesReached({ by, sees, notSees })`).
+
+What those logins may do is decided by the real OPA, on the bundle the booted
+aggregator-dpg serves: its access policy, role catalogue and org tree. The one
+stand-in is how OPA signs in to fetch it, which needs https; see
+`src/env/compose/permission_services.ts`.
 
 Two guards run before the stack boots, both for ways the overlay has
 actually gone wrong. `assertCoversBaseServices` catches a service the base
