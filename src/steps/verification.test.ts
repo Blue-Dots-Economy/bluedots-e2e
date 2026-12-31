@@ -529,7 +529,7 @@ describe('what the participant sees', () => {
 
     await expectOwnerSeesRecheck({ as: 'seeker', is: 'pending' }).run(context);
 
-    expect(calls[0]?.url).toBe('http://signals/api/v1/items/itm_1?include=verification');
+    expect(calls[0]?.url).toBe('http://signals/api/v1/items/itm_1?include=verification&reveal=private_state');
     expect((calls[0]?.init?.headers as Record<string, string>).cookie).toBe('s=1');
   });
 
