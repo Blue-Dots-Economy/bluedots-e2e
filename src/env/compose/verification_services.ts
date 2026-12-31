@@ -6,6 +6,7 @@ import {
   DID_HOST,
   IDENTITY_DB,
   KEYCLOAK_ISSUER,
+  OPA_URL,
   SUNBIRD_URL,
 } from './stack_env.js';
 
@@ -150,16 +151,14 @@ export function renderVerificationServices(opts: {
       KEYCLOAK_ADMIN_CLIENT_ID: aggregator-api
       KEYCLOAK_ADMIN_CLIENT_SECRET: \${AGGREGATOR_API_SECRET}
       KEYCLOAK_ALLOWED_AZP: aggregator-portal
-      MAIL_PROVIDER: smtp
-      SMTP_HOST: mailpit
-      SMTP_PORT: "1025"
-      SMTP_SECURE: "false"
-      SMTP_FROM: no-reply@bluedots.test
+      # No journey reads an email aggregator-dpg sends, and it refuses to boot
+      # unless it is given notification-service or told to run without email.
+      EMAIL_DISABLED: "true"
       APPROVAL_TOKEN_SECRET: \${APPROVAL_TOKEN_SECRET}
       AGGREGATOR_NETWORK: ${opts.target.dot}
       AGGREGATOR_NETWORK_SOURCE: http://aggregator-networks:${NETWORKS_PORT}/network.json
       SIGNALSTACK_BASE_URL: http://signals-api:2742
-      # Read at boot only; every verification call acts as the coordinator's own org.
+      # Checked at boot, used only by network admin campaigns, which no journey runs.
       SIGNALSTACK_ACTING_ORG_ID: journey-unused
       SIGNALSTACK_AUTH_MODE: bearer
       SIGNALSTACK_CLIENT_ID: ${AGGREGATOR_CLIENT_ID}
@@ -167,7 +166,12 @@ export function renderVerificationServices(opts: {
       CREDENTIAL_SERVICE: sunbird-rc
       SUNBIRD_RC_URL: ${SUNBIRD_URL}
       SUNBIRD_RC_DID_HOST: ${DID_HOST}
-      RBAC_MODE: "off"
+      # On, because the permission bundle carries this role catalogue. The api
+      # asks the same OPA for its own decisions.
+      RBAC_MODE: enforce
+      OPA_URL: ${OPA_URL}
+      # Build the bundle on every poll, so a new organisation is in the next one.
+      SIGNALS_BUNDLE_CACHE_MS: "0"
     healthcheck:
       test: ${nodeHealth(AGGREGATOR_PORT, '/health/ready')}
       interval: 3s

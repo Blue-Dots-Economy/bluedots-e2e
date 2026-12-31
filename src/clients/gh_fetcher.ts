@@ -24,11 +24,13 @@ export const ghFetcher: SpecFetcher = {
     try {
       const out = await gh([
         'api',
+        // The raw form: the JSON one leaves `content` empty above 1 MB, which
+        // the provider specs now exceed.
+        '-H',
+        'Accept: application/vnd.github.raw+json',
         `repos/${repo}/contents/${path}?ref=${sha}`,
-        '--jq',
-        '.content',
       ]);
-      return Buffer.from(out.trim(), 'base64').toString('utf8');
+      return out;
     } catch {
       return null;
     }

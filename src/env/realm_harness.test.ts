@@ -46,7 +46,7 @@ describe('addHarnessAccess', () => {
     // takes the coordinator's org from signals_acting_orgs.
     expect(mappers.map((m) => m.config['included.client.audience'])).toContain('signals-api');
     expect(mappers.find((m) => m.config['claim.name'] === 'signals_acting_orgs')!.config['user.attribute']).toBe(
-      'signalstack_org_id',
+      'org_id',
     );
     // The portal's own claims, roles among them, are kept.
     expect(mappers.map((m) => m.name)).toContain('roles');

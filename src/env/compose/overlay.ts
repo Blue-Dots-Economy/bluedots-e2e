@@ -1,7 +1,8 @@
 import { stat } from 'node:fs/promises';
 import type { ResolvedTarget } from '../../targets/target_discovery.js';
-import { KEYCLOAK_ISSUER, KEYCLOAK_REALM, NOTIFICATION_PORT } from './stack_env.js';
+import { KEYCLOAK_ISSUER, KEYCLOAK_REALM, NOTIFICATION_PORT, OPA_URL } from './stack_env.js';
 import { resetFor } from './base_services.js';
+import { renderPermissionServices } from './permission_services.js';
 import { renderVerificationServices } from './verification_services.js';
 
 /**
@@ -29,7 +30,7 @@ export function renderOverlay(opts: {
   aggregatorRoot?: string;
   /** Directory holding the prepared realm export (see prepareRealm). */
   realmDir?: string;
-  /** Directory holding the stub sources (permission decisions, and the embedder when 'stub'). */
+  /** Directory holding the stub embedder's source. */
   stubDir?: string;
   /** Directory holding the generated internal-secrets.json. */
   notificationSecretsDir?: string;
@@ -50,6 +51,8 @@ export function renderOverlay(opts: {
   const { target, digests, timing, aggregatorRoot, realmDir, notificationSecretsDir } = opts;
   const image = (service: string, path: string) =>
     opts.localImages?.[service] ?? `ghcr.io/blue-dots-economy/${path}@${digests[service]}`;
+
+  const aggregatorImage = image('aggregator-dpg', 'aggregator-dpg/api');
 
   // Mount the target DIRECTORY, not the single network.json.
   // loadConsentConfigs reads consent.json from dirname(NETWORK_CONFIG_LOCAL_FILE),
@@ -229,6 +232,7 @@ ${reset('keycloak')}
       # Without a sender every v1 email fails permanently.
       EMAIL_FROM_ADDRESS: notifications@bluedots.test
       EMAIL_FROM_NAME: "Blue Dots"
+      NS_RECIPIENT_HASH_KEY: \${NS_RECIPIENT_HASH_KEY}
       # The network the catalogue rows are seeded under and every send is
       # resolved against: network.json's own id.
       NS_NETWORK: "${target.networkId}"${seedEnv}
@@ -279,18 +283,7 @@ ${
       - ${opts.stubDir ?? '/stub'}:/stub:ro
 `
       : ''
-  }  # Stands in for the OPA sidecar that answers Signals' permission check on
-  # a forwarded coordinator token. The real policy and role catalogue are
-  # served by a running aggregator-dpg, which this stack does not boot; see
-  # fixtures/stub_permissions.js. Runs in the signals-search image, which
-  # this stack already pulls and which ships node, so it adds no image.
-  permissions-stub:
-    image: ${image('signals-search', 'signals-search')}
-    entrypoint: ["node"]
-    command: ["/stub/stub_permissions.js"]
-    volumes:
-      - ${opts.stubDir ?? '/stub'}:/stub:ro
-
+  }
   # Runs under the keycloak profile, which every run enables, and seeding
   # waits on it. Nothing reset its name before.
   keycloak-init:
@@ -374,10 +367,8 @@ ${reset('signals-api')}
       # Signals then asks the permission check whether the coordinator's
       # roles hold the route's capability.
       KEYCLOAK_FORWARDED_CLIENTS: \${KEYCLOAK_FORWARDED_CLIENTS}
-      OPA_URL: http://permissions-stub:8181
-    depends_on:
-      permissions-stub:
-        condition: service_started
+      OPA_URL: ${OPA_URL}
+      CUSTODIAN_MOVE_CLIENT_IDS: \${CUSTODIAN_MOVE_CLIENT_IDS}
     volumes: !override
       - ${networkMount}
 
@@ -401,7 +392,10 @@ ${reset('signals-search-worker')}
 ${searchEnv}
     volumes: !override
       - ${networkMount}
-${renderVerificationServices({ target, aggregatorImage: image('aggregator-dpg', 'aggregator-dpg/api'), networksDir: opts.networksDir })}`;
+${renderVerificationServices({ target, aggregatorImage, networksDir: opts.networksDir })}${renderPermissionServices({ aggregatorImage })}
+volumes:
+  opa-bundle-token:
+`;
 }
 
 /**

@@ -57,7 +57,12 @@ export const expectDetailState = (spec: {
     },
   });
 
-/** Assert the participant's own profile read names the edited detail as waiting for a check, with the status it should keep or take. */
+/**
+ * Assert the participant's own profile read names the edited detail as
+ * waiting for a check, with the status it should keep or take. Asks to reveal
+ * private fields, as the participant's own app does: the list comes only with
+ * them.
+ */
 export const expectOwnerSeesRecheck = (spec: { as: string; is: 'pending' | 'verified' }) =>
   step({
     label: `The ${spec.as.replaceAll('_', ' ')} sees the changed detail waiting for their coordinator`,
@@ -69,7 +74,7 @@ export const expectOwnerSeesRecheck = (spec: { as: string; is: 'pending' | 'veri
         throw new Error(`STEP_FAILED: no "${spec.as}" profile in this journey to read.`);
       }
       const res = await ctx.http(
-        `${ctx.endpoints.signalsApi}/api/v1/items/${encodeURIComponent(profile.key.id)}?include=verification`,
+        `${ctx.endpoints.signalsApi}/api/v1/items/${encodeURIComponent(profile.key.id)}?include=verification&reveal=private_state`,
         { headers: await ownerHeaders(ctx, profile) },
       );
       if (!res.ok) {

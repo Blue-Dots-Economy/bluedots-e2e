@@ -1,47 +1,51 @@
 import { describe, expect, test } from 'vitest';
-import { COORDINATOR_ROLE, coordinatorSql, organisationDid, seedCoordinator, type CoordinatorDeps } from './coordinator.js';
+import {
+  COORDINATOR_ROLE,
+  OWNER_ROLE,
+  coordinatorSql,
+  organisationDid,
+  organisationSql,
+  seedOrganisations,
+  type OrganisationDeps,
+} from './coordinator.js';
 import type { KeycloakAdmin } from '../env/keycloak_setup.js';
 
-type Call = { url: string; init: RequestInit | undefined };
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const PERSON = { username: 'someone', email: 'someone@bluedots.test', name: "Some O'One" };
 
-function fakeDeps(upsert: () => Response) {
-  const calls: Call[] = [];
+/** Each insert answers the next uuid: parent org 1, its coordinators 2 and 3, child org 4, its coordinator 5. */
+function fakeDeps(opts: { insert?: () => string; tree?: () => Promise<string> } = {}) {
+  const grants: URLSearchParams[] = [];
   const execs: { service: string; command: readonly string[] }[] = [];
   const users: Parameters<KeycloakAdmin['createUser']>[1][] = [];
-  const passwords: string[] = [];
+  let inserted = 0;
   const admin: KeycloakAdmin = {
     getClients: async () => [],
     updateClient: async () => {},
     createUser: async (_realm, user) => {
       users.push(user);
-      return 'kc-user-1';
+      return `kc-${users.length}`;
     },
-    setPassword: async (_realm, _id, pw) => {
-      passwords.push(pw);
-    },
+    setPassword: async () => {},
     addRealmRole: async () => {},
   };
-  const http = (async (url: string, init?: RequestInit) => {
-    calls.push({ url, init });
-    if (url.endsWith('/api/v1/admin/aggregator/upsert')) return upsert();
-    return new Response(JSON.stringify({ access_token: `tok-${calls.length}`, expires_in: 300 }), { status: 200 });
-  }) as unknown as typeof fetch;
-  const deps: CoordinatorDeps = {
+  const deps: OrganisationDeps = {
     exec: async (service, command) => {
       execs.push({ service, command });
-      return service === 'postgres' && command.at(-1)!.startsWith('WITH') ? 'org-1|user-1\n' : '';
+      if (service === 'postgres') return opts.insert?.() ?? `${uuid(++inserted)}\n`;
+      return command.some((c) => c.includes('org_tree')) ? (opts.tree?.() ?? '') : '';
     },
     admin,
-    http,
+    http: (async (_url: string, init?: RequestInit) => {
+      grants.push(new URLSearchParams(String(init?.body)));
+      return new Response(JSON.stringify({ access_token: `tok-${grants.length}`, expires_in: 300 }), { status: 200 });
+    }) as unknown as typeof fetch,
     realm: 'bluedots',
     domain: 'seeker',
-    signals: { baseUrl: 'http://signals', token: async () => 'svc', actingOrgId: 'org_svc' },
     keycloak: { baseUrl: 'http://kc', clientId: 'aggregator-portal', clientSecret: 'shh' },
   };
-  return { deps, calls, execs, users, passwords };
+  return { deps, grants, execs, users };
 }
-
-const ok = () => new Response(JSON.stringify({ org_id: 'org_agg', created: true }), { status: 200 });
 
 describe('organisationDid', () => {
   test('encodes the port the way Signals expects the issuer DID', () => {
@@ -49,54 +53,68 @@ describe('organisationDid', () => {
   });
 });
 
-describe('coordinatorSql', () => {
-  test('creates an active coordinator under an aggregator organisation serving the domain', () => {
-    const sql = coordinatorSql('seeker');
-    expect(sql).toContain("'coordinator', cc.id, org.id, 'active'");
+describe('the SQL', () => {
+  test('puts an organisation under the given parent, or under the network', () => {
+    const org = { slug: 's', name: 'S', owner: { login: 'owner' as const, ...PERSON } };
+
+    expect(organisationSql(org, uuid(1))).toContain(`'${uuid(1)}'::uuid`);
+    expect(organisationSql(org, null)).toContain("org_type = 'network_facilitator'");
+  });
+
+  test('creates an active coordinator serving the domain, with quotes escaped', () => {
+    const sql = coordinatorSql(PERSON, uuid(1), 'seeker');
+
+    expect(sql).toContain(`'coordinator', cc.id, '${uuid(1)}'::uuid, 'active'`);
     expect(sql).toContain("ARRAY['seeker']");
-    expect(sql).toContain("org_type = 'network_facilitator'");
+    expect(sql).toContain("'Some O''One'");
   });
 });
 
-describe('seedCoordinator', () => {
-  test('creates the Signals aggregator org as the harness service, then a coordinator for it', async () => {
-    const { deps, calls, users, passwords } = fakeDeps(ok);
+describe('seedOrganisations', () => {
+  test("puts aggregator-dpg's own ids on each login, and no coordinator id on an owner", async () => {
+    const { deps, users } = fakeDeps();
 
-    const out = await seedCoordinator(deps);
+    const out = await seedOrganisations(deps);
 
-    const upsert = calls.find((c) => c.url === 'http://signals/api/v1/admin/aggregator/upsert')!;
-    const headers = upsert.init?.headers as Record<string, string>;
-    expect(headers.authorization).toBe('Bearer svc');
-    expect(headers['x-acting-org-id']).toBe('org_svc');
-    expect(JSON.parse(String(upsert.init?.body))).toMatchObject({ external_id: 'user-1', domains: ['seeker'] });
-    expect(users[0]!.attributes).toMatchObject({ user_id: 'user-1', signalstack_org_id: 'org_agg', roles: [COORDINATOR_ROLE] });
-    expect(passwords).toHaveLength(1);
-    expect(out.signalsOrgId).toBe('org_agg');
+    const attributes = Object.fromEntries(users.map((u) => [u.username, u.attributes]));
+    expect(attributes['journey-owner']).toEqual({ org_id: uuid(1), roles: [OWNER_ROLE] });
+    expect(attributes['journey-coordinator']).toMatchObject({ org_id: uuid(1), user_id: uuid(2), roles: [COORDINATOR_ROLE] });
+    expect(attributes['journey-second-coordinator']).toMatchObject({ org_id: uuid(1), user_id: uuid(3) });
+    expect(attributes['journey-child-owner']).toEqual({ org_id: uuid(4), roles: [OWNER_ROLE] });
+    expect(attributes['journey-child-coordinator']).toMatchObject({ org_id: uuid(4), user_id: uuid(5) });
+    expect(out.second_coordinator).toMatchObject({ orgId: uuid(1), coordinatorId: uuid(3) });
+    expect(out.owner.coordinatorId).toBeUndefined();
   });
 
-  test('reuses the coordinator token until it nears expiry', async () => {
-    const { deps, calls } = fakeDeps(ok);
+  test('puts the child under the parent and waits for the permission check to know both', async () => {
+    const { deps, execs } = fakeDeps();
 
-    const out = await seedCoordinator(deps);
-    const first = await out.token();
-    const second = await out.token();
+    await seedOrganisations(deps);
 
-    expect(second).toBe(first);
-    expect(calls.filter((c) => c.url.startsWith('http://kc/'))).toHaveLength(1);
+    const child = execs.find((e) => e.command.at(-1)!.includes("'journey-child-org'"))!;
+    expect(child.command.at(-1)).toContain(`'${uuid(1)}'::uuid`);
+    expect(execs.at(-1)!.command.slice(-3)).toEqual(['http://opa:8181/v1/data/org_tree', uuid(1), uuid(4)]);
   });
 
-  test('fails the boot when the org was not created, before any realm user or DID exists', async () => {
-    const { deps, users, execs } = fakeDeps(() => new Response('{"error":"NOT_NETWORK_SERVICE"}', { status: 403 }));
+  test('reuses a login token until it nears expiry', async () => {
+    const { deps, grants } = fakeDeps();
 
-    await expect(seedCoordinator(deps)).rejects.toThrow(/aggregator upsert 403/);
+    const out = await seedOrganisations(deps);
+
+    expect(await out.coordinator.token()).toBe(await out.coordinator.token());
+    expect(grants.filter((g) => g.get('username') === 'journey-coordinator')).toHaveLength(1);
+  });
+
+  test('fails the boot when an insert returns no id, before any login exists', async () => {
+    const { deps, users } = fakeDeps({ insert: () => '' });
+
+    await expect(seedOrganisations(deps)).rejects.toThrow(/SEED_FAILED: the journey-org insert/);
     expect(users).toEqual([]);
-    expect(execs.some((e) => e.service === 'aggregator-api')).toBe(false);
   });
 
-  test('fails the boot when the upsert returns no org_id', async () => {
-    const { deps, users } = fakeDeps(() => new Response(JSON.stringify({ created: true }), { status: 200 }));
+  test('fails the boot when the org tree is never loaded', async () => {
+    const { deps } = fakeDeps({ tree: async () => Promise.reject(new Error('org tree not loaded')) });
 
-    await expect(seedCoordinator(deps)).rejects.toThrow(/no org_id/);
-    expect(users).toEqual([]);
+    await expect(seedOrganisations(deps)).rejects.toThrow(/org tree not loaded/);
   });
 });

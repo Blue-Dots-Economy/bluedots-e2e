@@ -116,8 +116,7 @@ export class ComposeProvider implements EnvironmentProvider {
 
     // Mount the real file rather than writing a copy: the container then
     // runs exactly the module the tests import, so the two cannot drift.
-    // Always mounted: the permission stub runs on every path, and the stub
-    // embedder when chosen.
+    // Mounted only when the stub embedder is chosen.
     const stubDir = fileURLToPath(new URL('../../fixtures', import.meta.url));
 
     // Fail before boot: Docker turns a missing bind source into an empty
@@ -152,7 +151,7 @@ export class ComposeProvider implements EnvironmentProvider {
             },
           ] as const)
         : []),
-      { path: stubDir, kind: 'directory' } as const,
+      ...(this.deps.embedder === 'stub' ? [{ path: stubDir, kind: 'directory' } as const] : []),
       // A single file, mounted where NS_SEED_FILE points. Mounted as a
       // directory instead, NS would fail to read its seed file minutes in.
       { path: cataloguePath, kind: 'file' },
@@ -318,8 +317,12 @@ export class ComposeProvider implements EnvironmentProvider {
    * and nothing else. A failure whose cause is in a service log was
    * therefore undiagnosable from the artifact, which is the one thing the
    * bundle exists for.
+   *
+   * The tail covers over half an hour of aggregator-api, the busiest one: it
+   * logs about 110 lines a minute only for OPA fetching its bundle, which at
+   * a few hundred lines would push a failure out within minutes.
    */
-  async logs(tail = 400): Promise<string> {
+  async logs(tail = 4000): Promise<string> {
     return this.deps.run(this.args(['logs', '--no-color', '--timestamps', '--tail', String(tail)]));
   }
 

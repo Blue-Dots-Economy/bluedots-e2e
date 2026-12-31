@@ -31,6 +31,7 @@ export {
   expectRevealedToCoordinator,
 } from './actors/coordinator.js';
 export { applyTo } from './actors/apply_to.js';
+export { moveProfile } from './actors/move_profile.js';
 export { respondToRequest } from './actors/respond_to_request.js';
 export { verifyProfile } from './actors/verify_profile.js';
 export { editVerifiedField } from './actors/edit_verified_field.js';
@@ -56,6 +57,11 @@ export {
   expectPublicTicks,
   expectRequiredVerifiedCount,
 } from './projections/verification_details.js';
+export {
+  expectConnectionsReached,
+  expectProfilesReached,
+  expectVerificationReached,
+} from './projections/org_reach.js';
 export { expectNeedsReview } from './projections/needs_review.js';
 export {
   expectFoundWhenOnlyVerified,

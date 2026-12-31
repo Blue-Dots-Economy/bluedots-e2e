@@ -119,6 +119,34 @@ describe('ComposeProvider', () => {
     expect(seen).toContainEqual({ path: '/schemas/purple_dot/ns-catalogue.json', kind: 'file' });
   });
 
+  test.each([
+    ['stub', true],
+    ['tei', false],
+  ] as const)('with the %s embedder, checks the stub folder: %s', async (embedder, checked) => {
+    const { run } = fakeDocker();
+    const seen: unknown[] = [];
+    await new ComposeProvider(TARGET, {
+      ...DEPS(run),
+      embedder,
+      assertBindSources: async (sources) => {
+        seen.push(...sources);
+      },
+    }).up();
+
+    const stub = expect.objectContaining({ path: expect.stringMatching(/src\/fixtures\/?$/), kind: 'directory' });
+    if (checked) expect(seen).toContainEqual(stub);
+    else expect(seen).not.toContainEqual(stub);
+  });
+
+  test('keeps enough log that OPA fetching its bundle cannot push a failure out', async () => {
+    const { calls, run } = fakeDocker();
+    await new ComposeProvider(TARGET, DEPS(run)).logs();
+
+    // About 110 lines a minute, for at least half an hour.
+    const logs = calls.find((c) => c.includes('logs'))!;
+    expect(Number(logs[logs.indexOf('--tail') + 1])).toBeGreaterThanOrEqual(110 * 30);
+  });
+
   test('refuses to boot a target with no catalogue of its own', async () => {
     // blue_dot/up-gzb has none, though its dot does. A deploy would fail at
     // fetch-configs; a stack that booted anyway would seed nothing, and every

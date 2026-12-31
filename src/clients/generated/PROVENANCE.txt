@@ -1,3 +1,3 @@
-aggregator-dpg Blue-Dots-Economy/aggregator-dpg@a8dac333f8905a09bf3f59e68d9f94729a790b3d
-signals-dpg local file via SPEC_FILE_SIGNALS_DPG, sha256 ddbe8ac29c3cd7c1 (regenerate from GitHub before merging)
-signals-search Blue-Dots-Economy/signals-search@3746d301999efb274adf101a326706f08f81cae0
+aggregator-dpg Blue-Dots-Economy/aggregator-dpg@8fd52958166fd475e65208dc125dcf765ab645be
+signals-dpg Blue-Dots-Economy/signals-dpg@0c141af1edf434bd0d113752a6ddb12fc2a71409
+signals-search Blue-Dots-Economy/signals-search@69fa6bface16242bf18b94bba1f647a83bf48bd6

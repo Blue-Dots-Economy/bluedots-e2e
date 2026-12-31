@@ -69,7 +69,7 @@ before this repo's change merges.
 | --- | --- |
 | `JOURNEY_TARGET` | Which `(dot, instance)` to verify, e.g. `purple_dot` or `blue_dot/ka-dhwd`. Required in CI: a run that quietly picks one verifies something nobody asked for. |
 | `JOURNEY_RELEASE_TAG` | The release being verified. Every service's image defaults to this tag. |
-| `JOURNEY_LOCAL_IMAGES` | Locally built images to boot instead of the registry's, as `service=image` pairs (for example `signals-dpg=e2e-signals-api:dev`), to verify a provider change before it is published. The run's facts name the local image, never a registry digest. |
+| `JOURNEY_LOCAL_IMAGES` | Locally built images to boot instead of the registry's, as `service=image` pairs (for example `signals-dpg=e2e-signals-api:dev`), to verify a provider change before it is published. The run's facts name the local image, never a registry digest. On an Apple silicon Mac, a signals-search image built there also needs `SEARCH_PLATFORM=linux/arm64`. |
 | `JOURNEY_IMAGE_TAGS` | Per-service overrides as `service=tag` pairs. A release is not always one tag across four repos. An unknown service name is rejected rather than ignored. |
 | `JOURNEY_SEED` | Reproduces a run's fixtures and its participant exactly. Printed by every run; pass it back to replay one. |
 | `EMBEDDER` | `stub` swaps the real TEI embedder for a stub — a much smaller, faster boot. Defaults to real TEI, whose vectors are the ones production computes. |
@@ -110,12 +110,26 @@ target's `consent.json` needs no change here.
 Profile verification runs through aggregator-api the way a coordinator's Verify
 click does. Where the target serves a `seeker` domain, the harness stages a
 `config.json` beside network.json that turns verification on for it, with the
-seeker schema's required fields as the fields to check. It then seeds one
-coordinator: an active organisation and coordinator row in aggregator-dpg's own
-database, the coordinator's Signals org, a Keycloak login on `aggregator-portal`,
-and the organisation's DID in Sunbird RC. A verification journey onboards its
-profile through that coordinator's org, because Signals accepts a signed record
-only from the organisation that onboarded the profile.
+seeker schema's required fields as the fields to check. A verification
+journey onboards its profile as the seeded coordinator, because Signals accepts
+a signed record only from the organisation that onboarded the profile.
+
+Every run seeds two organisations in aggregator-dpg's own database, one under
+the other (`src/seed/coordinator.ts`): the parent with an owner and two
+coordinators, the child with an owner and one. Each has a Keycloak login on
+`aggregator-portal`, and the parent has its DID in Sunbird RC. Signals needs no
+copy: a profile stores aggregator-dpg's organisation and coordinator ids. A
+step names the login it acts as (`createProfile({ as, by })`,
+`expectProfilesReached({ by, sees, notSees })`).
+
+What those logins may do is decided by the real OPA, on the bundle the booted
+aggregator-dpg serves: its access policy, role catalogue and org tree. The one
+stand-in is how OPA signs in to fetch it, which needs https; see
+`src/env/compose/permission_services.ts`.
+
+The harness itself writes the owner's `org_id` on the login, forwards the
+user's token to Signals and makes the move call. So J31 to J33 prove Signals'
+access rules, not the portal's screens.
 
 Two guards run before the stack boots, both for ways the overlay has
 actually gone wrong. `assertCoversBaseServices` catches a service the base

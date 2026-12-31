@@ -19,6 +19,8 @@ const TEST_SECRETS = {
   VERIFICATION_HASH_KEY: Buffer.alloc(32, 9).toString('base64'),
   VAULT_DEV_ROOT_TOKEN: 'journey-vault-root-token',
   APPROVAL_TOKEN_SECRET: 'journey-approval-token-secret-32-chars',
+  // notification-service hashes recipients with it in delivery records.
+  NS_RECIPIENT_HASH_KEY: 'journey-recipient-hash-key-32-characters',
 } as const;
 
 /**
@@ -72,6 +74,11 @@ export const E2E_CLIENT_SECRET = 'journey-e2e-service-secret';
  * the AGGREGATOR_PORTAL_SECRET render-realm.sh writes into the realm.
  */
 export const AGGREGATOR_PORTAL_CLIENT_ID = 'aggregator-portal';
+
+/** Signals' own Keycloak client; OPA fetches the permission bundle as it. */
+export const SIGNALS_API_CLIENT_ID = 'signals-api';
+export const OPA_PORT = 8181;
+export const OPA_URL = `http://opa:${OPA_PORT}`;
 
 /**
  * The one HMAC key in notification-service's internal-secrets.json.
@@ -151,6 +158,9 @@ export function buildStackEnv(target: ResolvedTarget): Record<string, string> {
     // A coordinator's portal token, forwarded by aggregator-dpg, runs as
     // aggregator-dpg's service account for the coordinator's org.
     KEYCLOAK_FORWARDED_CLIENTS: `${AGGREGATOR_PORTAL_CLIENT_ID}:${AGGREGATOR_CLIENT_ID}`,
+    // Who may hand a profile to another coordinator. In a deployment only
+    // aggregator-dpg; here the harness makes that call as itself.
+    CUSTODIAN_MOVE_CLIENT_IDS: `${AGGREGATOR_CLIENT_ID},${E2E_CLIENT_ID}`,
     VOICE_DPG_SIGNALS_SECRET: 'journey-voice-dpg-secret',
     // Rendered into the signals-api client AND read by signals-api itself as
     // KEYCLOAK_API_CLIENT_SECRET. They must be the same value or the service

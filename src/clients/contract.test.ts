@@ -51,6 +51,9 @@ describe('signals-dpg contract', () => {
     expectTypeOf<SignalsPaths['/api/v1/consent-records']['get']>().not.toBeNever();
     expectTypeOf<SignalsPaths['/api/v1/guardian-sign-offs']['post']>().not.toBeNever();
     expectTypeOf<SignalsPaths['/api/v1/actions/{action_id}']['get']>().not.toBeNever();
+    expectTypeOf<SignalsPaths['/api/v1/actions']['get']>().not.toBeNever();
+    expectTypeOf<SignalsPaths['/api/v1/items/{item_id}']['get']>().not.toBeNever();
+    expectTypeOf<SignalsPaths['/api/v1/items/{item_id}/custodian']['post']>().not.toBeNever();
   });
 
   test('a lifecycle change names the action, with the item in the path', () => {
@@ -69,12 +72,11 @@ describe('signals-dpg contract', () => {
   });
 
   test('the removed item and action routes are gone from the spec', () => {
+    // `/item/lifecycle`, `/action/update-status` and `/action/fetch` are back
+    // for the voice bots until 28 March 2027; no journey calls them.
     type Removed =
       | '/api/v1/item/create'
       | '/api/v1/item/fetch'
-      | '/api/v1/item/lifecycle'
-      | '/api/v1/action/update-status'
-      | '/api/v1/action/fetch'
       | '/api/v1/action/{id}/contact-details';
     expectTypeOf<Extract<Removed, keyof SignalsPaths>>().toBeNever();
   });

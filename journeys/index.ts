@@ -24,6 +24,9 @@ import { editedProfileReachesBrowseFeed } from './search/edited_profile_reaches_
 import { aPersonSignsThemselvesUp } from './signup/a_person_signs_themselves_up.js';
 import { aPersonCreatesTheirOwnProfile } from './onboarding/a_person_creates_their_own_profile.js';
 import { aCoordinatorOnboardsForTheirOrganisation } from './onboarding/a_coordinator_onboards_for_their_organisation.js';
+import { aCoordinatorSeesOnlyTheirOwnProfiles } from './onboarding/a_coordinator_sees_only_their_own_profiles.js';
+import { aMovedProfileFollowsItsNewCoordinator } from './onboarding/a_moved_profile_follows_its_new_coordinator.js';
+import { aParentOrganisationSeesItsChild } from './onboarding/a_parent_organisation_sees_its_child.js';
 import { aRequestHidesContactDetailsUntilAccepted } from './connections/a_request_hides_contact_details_until_accepted.js';
 import { anAcceptedRequestRevealsContactDetails } from './connections/an_accepted_request_reveals_contact_details.js';
 import { verifiedProfileIsFindable } from './verification/verified_profile_is_findable.js';
@@ -57,6 +60,9 @@ export const ALL_JOURNEYS: readonly RunnableJourney[] = [
   verifiedProfileIsFindable,
   verifiedDetailByDetail,
   aCoordinatorOnboardsForTheirOrganisation,
+  aCoordinatorSeesOnlyTheirOwnProfiles,
+  aMovedProfileFollowsItsNewCoordinator,
+  aParentOrganisationSeesItsChild,
   // consent-and-data-disclosure
   profileWithoutConsentStaysHidden,
   consentIsRecordedReadAndWithdrawn,

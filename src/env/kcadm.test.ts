@@ -95,11 +95,11 @@ describe('createKcadmAdmin user operations', () => {
 
     await admin.createUser('bluedots', {
       username: 'c1',
-      attributes: { signalstack_org_id: 'org_1', roles: ['coordinator'] },
+      attributes: { org_id: 'org_1', roles: ['coordinator'] },
     });
 
     const create = calls.at(-1)!;
-    expect(create).toContain('attributes.signalstack_org_id=["org_1"]');
+    expect(create).toContain('attributes.org_id=["org_1"]');
     expect(create).toContain('attributes.roles=["coordinator"]');
   });
 
