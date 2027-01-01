@@ -56,7 +56,7 @@ jobs:
       contents: read
       security-events: write
       packages: read
-    uses: Blue-Dots-Economy/bluedots-automation/.github/workflows/security-scan.yml@942d09ea744da2f8582f16f89af763fd7ae8a587  # main 2026-11-20
+    uses: Blue-Dots-Economy/bluedots-automation/.github/workflows/security-scan.yml@14c62c786a84b6faa71ba8d24462d77e07986e0a  # main 2026-11-20
     with:
       language: ts
       node-version: "22"   # matches engines.node (>=22) and ci.yml
